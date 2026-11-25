@@ -915,8 +915,8 @@ namespace TomorrowsCrime.Tests.EditMode
             var lobby = rooms.Find(r => r.RoomId == "room_lobby");
             Assert.IsNotNull(lobby);
 
-            var stairConn = lobby.Connections.Find(c => c.ToRoomId == "room_corridor_ground" && Mathf.Abs(c.WorldPosition.z - (-2.0f)) < 0.5f);
-            Assert.IsNotNull(stairConn, "Lobby must have an open archway connection to transport hub at Z=-2.0m to prevent wall across stairs.");
+            var stairConn = lobby.Connections.Find(c => c.ToRoomId == "room_corridor_ground" && Mathf.Abs(c.WorldPosition.z - (-0.95f)) < 0.5f);
+            Assert.IsNotNull(stairConn, "Lobby must have an open archway connection to transport hub at Z=-0.95m to prevent wall across stairs.");
         }
 
         [Test]
@@ -1155,7 +1155,7 @@ namespace TomorrowsCrime.Tests.EditMode
         }
 
         [Test]
-        public void CentralStaircase_Floor1Walls_DoNotIntersectStaircaseBounds()
+        public void CentralStaircase_Walls_DoNotIntersectStaircaseBounds()
         {
             var testRoot = new GameObject("TestRoot_StairsWallClearance");
             var seed = InvestigationSeed.FromCode("TC-1A2B3");
@@ -1163,9 +1163,11 @@ namespace TomorrowsCrime.Tests.EditMode
             var mats = new Dictionary<string, Material>();
             var world = GenerationPipeline.BuildPlayableWorld(investigation, testRoot.transform, mats);
 
-            // Audit Floor 1 walls against Staircase Flight 0 & Landing 1:
+            // Audit Floor 0 and Floor 1 walls against Staircase Flights & Landing:
             // Flight 0 Track A spans X in [4.8, 11.2], Z in [-2.55, -0.95].
+            // Flight 1 Track B spans X in [4.8, 11.2], Z in [-0.95, +0.65].
             // Landing 1 spans X in [11.2, 13.6], Z in [-2.60, 0.70].
+            // Floor 0 wall at X = 8.0m must have ZERO intersection across the entire staircase atrium (Z in [-2.60, +0.65])!
             // South partition wall at Z = -2.90m must have ZERO intersection with staircase geometry!
             var renderers = testRoot.GetComponentsInChildren<Renderer>(true);
             int overlapCount = 0;
@@ -1174,6 +1176,17 @@ namespace TomorrowsCrime.Tests.EditMode
                 if (r.name.Contains("Wall") || (r.transform.parent != null && r.transform.parent.name.Contains("Wall")))
                 {
                     var b = r.bounds;
+                    // Check Floor 0 walls (Y in [0.0, 4.5]) across staircase atrium at X = 8.0m
+                    if (b.min.y >= 0.0f && b.max.y <= 4.5f)
+                    {
+                        bool penetratesFlightAtBoundary = b.max.x > 7.85f && b.min.x < 8.15f && b.max.z > -2.55f && b.min.z < 0.65f;
+                        if (penetratesFlightAtBoundary)
+                        {
+                            overlapCount++;
+                            Debug.LogError($"FLOOR0_WALL_OVERLAPS_STAIRS: '{r.gameObject.name}' Bounds={b}");
+                        }
+                    }
+
                     // Check Floor 1 walls (Y in [4.5, 9.5])
                     if (b.min.y >= 4.0f && b.max.y <= 10.5f)
                     {
@@ -1191,7 +1204,7 @@ namespace TomorrowsCrime.Tests.EditMode
                 }
             }
 
-            Assert.AreEqual(0, overlapCount, "No walls on Floor 1 should intersect central staircase Flight 0 or Landing 1.");
+            Assert.AreEqual(0, overlapCount, "No walls on Floor 0 or Floor 1 should intersect central staircase Flights or Landing 1.");
             Object.DestroyImmediate(testRoot);
         }
 

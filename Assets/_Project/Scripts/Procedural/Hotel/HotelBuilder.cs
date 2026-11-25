@@ -499,11 +499,23 @@ namespace TomorrowsCrime.Procedural.Hotel
                 for (int i = 0; i < wallConns.Count; i++)
                 {
                     var conn = wallConns[i];
-                    bool isStairArch = conn.DoorDisplayName.Contains("Grand Staircase Open Archway");
+                    bool isStairArch = conn.DoorDisplayName.Contains("Grand Staircase Open Archway") || conn.ConnectionId.Contains("staircase");
                     float doorOpeningHeight = isStairArch ? height : 2.8f;
                     float lintelHeight = height - doorOpeningHeight;
                     float doorX = conn.WorldPosition.x;
-                    float doorWidth = (conn.DoorDisplayName.Contains("Archway") || conn.DoorDisplayName.Contains("Double") || conn.DoorDisplayName.Contains("French")) ? 3.4f : 2.2f;
+                    float doorWidth;
+                    if (isStairArch)
+                    {
+                        doorWidth = 3.60f;
+                    }
+                    else if (conn.ConnectionId == "conn_lobby_corridor")
+                    {
+                        doorWidth = 2.40f;
+                    }
+                    else
+                    {
+                        doorWidth = (conn.DoorDisplayName.Contains("Archway") || conn.DoorDisplayName.Contains("Double") || conn.DoorDisplayName.Contains("French")) ? 3.4f : 2.2f;
+                    }
                     float doorLeft = doorX - doorWidth * 0.5f;
                     float doorRight = doorX + doorWidth * 0.5f;
 
@@ -565,11 +577,23 @@ namespace TomorrowsCrime.Procedural.Hotel
                 for (int i = 0; i < wallConns.Count; i++)
                 {
                     var conn = wallConns[i];
-                    bool isStairArch = conn.DoorDisplayName.Contains("Grand Staircase Open Archway");
+                    bool isStairArch = conn.DoorDisplayName.Contains("Grand Staircase Open Archway") || conn.ConnectionId.Contains("staircase");
                     float doorOpeningHeight = isStairArch ? height : 2.8f;
                     float lintelHeight = height - doorOpeningHeight;
                     float doorZ = conn.WorldPosition.z;
-                    float doorWidth = (conn.DoorDisplayName.Contains("Archway") || conn.DoorDisplayName.Contains("Double") || conn.DoorDisplayName.Contains("French")) ? 3.4f : 2.2f;
+                    float doorWidth;
+                    if (isStairArch)
+                    {
+                        doorWidth = 3.60f;
+                    }
+                    else if (conn.ConnectionId == "conn_lobby_corridor")
+                    {
+                        doorWidth = 2.40f;
+                    }
+                    else
+                    {
+                        doorWidth = (conn.DoorDisplayName.Contains("Archway") || conn.DoorDisplayName.Contains("Double") || conn.DoorDisplayName.Contains("French")) ? 3.4f : 2.2f;
+                    }
                     float doorSouth = doorZ - doorWidth * 0.5f;
                     float doorNorth = doorZ + doorWidth * 0.5f;
 
@@ -1544,16 +1568,20 @@ namespace TomorrowsCrime.Procedural.Hotel
                         archCasing.transform.localRotation = Quaternion.identity;
 
                         bool isStairArch = conn.DoorDisplayName.Contains("Grand Staircase");
+                        bool isCorridorArch = conn.ConnectionId == "conn_lobby_corridor";
                         float pillarHeight = isStairArch ? 4.5f : 2.8f;
                         float pillarCenterY = pillarHeight * 0.5f;
                         float lintelY = isStairArch ? 4.625f : 2.7f;
                         float trimY = isStairArch ? 4.775f : 2.84f;
+                        float archColOffset = isCorridorArch ? 1.15f : 1.6f;
+                        float archLintelW = isCorridorArch ? 2.45f : 3.5f;
+                        float archTrimW = isCorridorArch ? 2.50f : 3.55f;
 
                         // Left decorative column
                         var leftCol = GameObject.CreatePrimitive(PrimitiveType.Cube);
                         leftCol.name = "Arch_Pillar_Left";
                         leftCol.transform.SetParent(archCasing.transform, false);
-                        leftCol.transform.localPosition = new Vector3(-1.6f, pillarCenterY, 0f);
+                        leftCol.transform.localPosition = new Vector3(-archColOffset, pillarCenterY, 0f);
                         leftCol.transform.localRotation = Quaternion.identity;
                         leftCol.transform.localScale = new Vector3(0.3f, pillarHeight, 0.45f);
                         var lRend = leftCol.GetComponent<Renderer>();
@@ -1563,7 +1591,7 @@ namespace TomorrowsCrime.Procedural.Hotel
                         var rightCol = GameObject.CreatePrimitive(PrimitiveType.Cube);
                         rightCol.name = "Arch_Pillar_Right";
                         rightCol.transform.SetParent(archCasing.transform, false);
-                        rightCol.transform.localPosition = new Vector3(1.6f, pillarCenterY, 0f);
+                        rightCol.transform.localPosition = new Vector3(archColOffset, pillarCenterY, 0f);
                         rightCol.transform.localRotation = Quaternion.identity;
                         rightCol.transform.localScale = new Vector3(0.3f, pillarHeight, 0.45f);
                         var rRend = rightCol.GetComponent<Renderer>();
@@ -1575,7 +1603,7 @@ namespace TomorrowsCrime.Procedural.Hotel
                         topArch.transform.SetParent(archCasing.transform, false);
                         topArch.transform.localPosition = new Vector3(0f, lintelY, 0f);
                         topArch.transform.localRotation = Quaternion.identity;
-                        topArch.transform.localScale = new Vector3(3.5f, 0.25f, 0.45f);
+                        topArch.transform.localScale = new Vector3(archLintelW, 0.25f, 0.45f);
                         var tRend = topArch.GetComponent<Renderer>();
                         if (tRend != null && mahoganyMat != null) tRend.sharedMaterial = mahoganyMat;
 
@@ -1585,7 +1613,7 @@ namespace TomorrowsCrime.Procedural.Hotel
                         archTrim.transform.SetParent(archCasing.transform, false);
                         archTrim.transform.localPosition = new Vector3(0f, trimY, 0f);
                         archTrim.transform.localRotation = Quaternion.identity;
-                        archTrim.transform.localScale = new Vector3(3.55f, 0.05f, 0.47f);
+                        archTrim.transform.localScale = new Vector3(archTrimW, 0.05f, 0.47f);
                         var trimRend = archTrim.GetComponent<Renderer>();
                         if (trimRend != null && brassMat != null) trimRend.sharedMaterial = brassMat;
                         var atCol = archTrim.GetComponent<Collider>();
@@ -2992,7 +3020,7 @@ namespace TomorrowsCrime.Procedural.Hotel
             var pfRend = platform.GetComponent<Renderer>();
             if (pfRend != null) pfRend.sharedMaterial = brassMat;
 
-            // Overhead Brass Arch Frame
+            // Overhead Brass Arch Frame & Vertical Support Uprights
             var archTop = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             archTop.name = "Brass_Arch_Hanger";
             archTop.transform.SetParent(cartRoot.transform);
@@ -3001,6 +3029,24 @@ namespace TomorrowsCrime.Procedural.Hotel
             archTop.transform.localScale = new Vector3(0.06f, 0.5f, 0.06f);
             var atRend = archTop.GetComponent<Renderer>();
             if (atRend != null) atRend.sharedMaterial = brassMat;
+
+            var postL = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            postL.name = "Cart_Upright_Left";
+            postL.transform.SetParent(cartRoot.transform);
+            postL.transform.localPosition = new Vector3(-0.48f, 0.98f, 0f);
+            postL.transform.localScale = new Vector3(0.05f, 1.50f, 0.05f);
+            if (postL.GetComponent<Renderer>() != null && brassMat != null) postL.GetComponent<Renderer>().sharedMaterial = brassMat;
+            var plCol = postL.GetComponent<Collider>();
+            if (plCol != null) Object.DestroyImmediate(plCol);
+
+            var postR = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            postR.name = "Cart_Upright_Right";
+            postR.transform.SetParent(cartRoot.transform);
+            postR.transform.localPosition = new Vector3(0.48f, 0.98f, 0f);
+            postR.transform.localScale = new Vector3(0.05f, 1.50f, 0.05f);
+            if (postR.GetComponent<Renderer>() != null && brassMat != null) postR.GetComponent<Renderer>().sharedMaterial = brassMat;
+            var prCol = postR.GetComponent<Collider>();
+            if (prCol != null) Object.DestroyImmediate(prCol);
 
             // Stacked Luggage Trunks (3 vintage leather trunks)
             var trunk1 = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -3416,11 +3462,11 @@ namespace TomorrowsCrime.Procedural.Hotel
             BuildDetailedChair(lobbyRoot.transform, center + new Vector3(4.8f, 0f, 4.6f),
                 Quaternion.Euler(0f, 45f, 0f), walnutMat, carpetBurgundy, "Lobby_WingbackChair_North");
 
-            // Grandfather Clock tucked elegantly into North-West corner against West and North walls, facing South into Lobby (100% clear of all corridors and walkways)
-            BuildGrandfatherClock(lobbyRoot.transform, center + new Vector3(-7.2f, 0f, 5.5f), walnutMat, brassMat, whiteMat, "Lobby_GrandfatherClock", Quaternion.Euler(0f, 180f, 0f));
+            // Grandfather Clock placed flush against West wall, facing East into Grand Lobby (100% clear of all corridors and walkways)
+            BuildGrandfatherClock(lobbyRoot.transform, center + new Vector3(-7.6f, 0f, 4.5f), walnutMat, brassMat, whiteMat, "Lobby_GrandfatherClock", Quaternion.Euler(0f, 90f, 0f));
 
-            // Bellhop Luggage Trolley Cart in Lobby Entrance
-            BuildBellhopLuggageCart(lobbyRoot.transform, center + new Vector3(5.5f, 0f, 1.2f), brassMat, walnutMat, "Lobby_LuggageTrolley");
+            // Bellhop Luggage Trolley Cart parked neatly against South entrance wall beside Luggage Storage entrance (100% clear of staircase!)
+            BuildBellhopLuggageCart(lobbyRoot.transform, center + new Vector3(5.5f, 0f, -5.2f), brassMat, walnutMat, "Lobby_LuggageTrolley");
         }
 
         private static void BuildDiningFurnishings(Transform parent, Vector3 center, Dictionary<string, Material> mats)

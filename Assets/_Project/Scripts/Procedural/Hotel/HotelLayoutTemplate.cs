@@ -36,8 +36,8 @@ namespace TomorrowsCrime.Procedural.Hotel
             lobby.AddAnchor("anchor_lobby_display", AnchorCategory.Tabletop, new Vector3(0f, 0.85f, 3f));
             lobby.AddConnection(new DoorwayConnection("conn_lobby_reception", "room_lobby", "room_reception", new Vector3(0f, 0f, 6f), Vector3.zero, false, null, "Front Reception Archway"));
             lobby.AddConnection(new DoorwayConnection("conn_lobby_dining", "room_lobby", "room_dining", new Vector3(-8f, 0f, 0f), new Vector3(0f, 90f, 0f), false, null, "Dining Hall Grand Archway"));
-            lobby.AddConnection(new DoorwayConnection("conn_lobby_corridor", "room_lobby", "room_corridor_ground", new Vector3(8f, 0f, 0f), new Vector3(0f, 90f, 0f), false, null, "East Wing Transport Archway"));
-            lobby.AddConnection(new DoorwayConnection("conn_lobby_staircase_arch", "room_lobby", "room_corridor_ground", new Vector3(8f, 0f, -2f), new Vector3(0f, 90f, 0f), false, null, "Grand Staircase Open Archway"));
+            lobby.AddConnection(new DoorwayConnection("conn_lobby_corridor", "room_lobby", "room_corridor_ground", new Vector3(8f, 0f, 2.8f), new Vector3(0f, 90f, 0f), false, null, "East Wing Transport Archway"));
+            lobby.AddConnection(new DoorwayConnection("conn_lobby_staircase_arch", "room_lobby", "room_corridor_ground", new Vector3(8f, 0f, -0.95f), new Vector3(0f, 90f, 0f), false, null, "Grand Staircase Open Archway"));
             lobby.AddConnection(new DoorwayConnection("conn_lobby_bar", "room_lobby", "room_bar_lounge", new Vector3(-3f, 0f, -6f), new Vector3(0f, 180f, 0f), false, null, "Bar Lounge Entrance"));
             lobby.AddConnection(new DoorwayConnection("conn_lobby_luggage", "room_lobby", "room_luggage_storage", new Vector3(5f, 0f, -6f), new Vector3(0f, 180f, 0f), false, null, "Luggage Room Door"));
             rooms.Add(lobby);
@@ -110,8 +110,8 @@ namespace TomorrowsCrime.Procedural.Hotel
             corridorGround.AddAnchor("anchor_corridor_notice_board", AnchorCategory.Wall, new Vector3(15.5f, 1.6f, 0f));
             corridorGround.AddConnection(new DoorwayConnection("conn_corridor_office", "room_corridor_ground", "room_staff_office", new Vector3(16f, 0f, 3f), new Vector3(0f, 90f, 0f), true, "key_staff_office", "Manager's Office Door"));
             corridorGround.AddConnection(new DoorwayConnection("conn_corridor_utility", "room_corridor_ground", "room_utility", new Vector3(16f, 0f, -3f), new Vector3(0f, 90f, 0f), true, "key_utility_room", "Utility Room Door"));
-            corridorGround.AddConnection(new DoorwayConnection("conn_lobby_corridor", "room_corridor_ground", "room_lobby", new Vector3(8f, 0f, 0f), new Vector3(0f, 90f, 0f), false, null, "East Wing Transport Archway"));
-            corridorGround.AddConnection(new DoorwayConnection("conn_lobby_staircase_arch", "room_corridor_ground", "room_lobby", new Vector3(8f, 0f, -2f), new Vector3(0f, 90f, 0f), false, null, "Grand Staircase Open Archway"));
+            corridorGround.AddConnection(new DoorwayConnection("conn_lobby_corridor", "room_corridor_ground", "room_lobby", new Vector3(8f, 0f, 2.8f), new Vector3(0f, 90f, 0f), false, null, "East Wing Transport Archway"));
+            corridorGround.AddConnection(new DoorwayConnection("conn_lobby_staircase_arch", "room_corridor_ground", "room_lobby", new Vector3(8f, 0f, -0.95f), new Vector3(0f, 90f, 0f), false, null, "Grand Staircase Open Archway"));
             rooms.Add(corridorGround);
 
             // 9. Manager's Executive Office
