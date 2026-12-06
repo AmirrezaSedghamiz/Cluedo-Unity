@@ -255,6 +255,12 @@ namespace TomorrowsCrime.Procedural.Hotel
                 {
                     BuildMezzanineBalustrade(roomGo.transform, new Vector3(11.2f, yFloor, -2.60f), new Vector3(11.2f, yFloor, 0.95f), wallLowerMat, brassMat, "StairAtrium_EastRailing");
                 }
+                if (room.FloorIndex == 3)
+                {
+                    // Guard the remaining South & South-East stairwell void edges on the top floor without blocking stair arrival
+                    BuildMezzanineBalustrade(roomGo.transform, new Vector3(3.6f, yFloor, -2.60f), new Vector3(11.2f, yFloor, -2.60f), wallLowerMat, brassMat, "StairAtrium_SouthRailing");
+                    BuildMezzanineBalustrade(roomGo.transform, new Vector3(11.2f, yFloor, -2.60f), new Vector3(11.2f, yFloor, -0.95f), wallLowerMat, brassMat, "StairAtrium_EastVoidRailing");
+                }
                 BuildMezzanineBalustrade(roomGo.transform, new Vector3(12.75f, yFloor, 1.35f), new Vector3(15.35f, yFloor, 1.35f), wallLowerMat, brassMat, "ElevatorShaft_NorthRailing");
                 BuildMezzanineBalustrade(roomGo.transform, new Vector3(12.75f, yFloor, -1.35f), new Vector3(15.35f, yFloor, -1.35f), wallLowerMat, brassMat, "ElevatorShaft_SouthRailing");
                 BuildMezzanineBalustrade(roomGo.transform, new Vector3(15.35f, yFloor, -1.35f), new Vector3(15.35f, yFloor, 1.35f), wallLowerMat, brassMat, "ElevatorShaft_EastRailing");
@@ -268,6 +274,20 @@ namespace TomorrowsCrime.Procedural.Hotel
                 floor.transform.localScale = new Vector3(size.x, 0.2f, size.z);
                 var floorRend = floor.GetComponent<Renderer>();
                 if (floorRend != null && floorMat != null) floorRend.sharedMaterial = floorMat;
+
+                // Ground Floor Elevator Shaft Side Guardrails
+                if (room.Type == RoomType.GroundCorridor)
+                {
+                    BuildMezzanineBalustrade(roomGo.transform, new Vector3(12.75f, yFloor, 1.35f), new Vector3(15.35f, yFloor, 1.35f), wallLowerMat, brassMat, "ElevatorShaft_NorthRailing_G");
+                    BuildMezzanineBalustrade(roomGo.transform, new Vector3(12.75f, yFloor, -1.35f), new Vector3(15.35f, yFloor, -1.35f), wallLowerMat, brassMat, "ElevatorShaft_SouthRailing_G");
+                    BuildMezzanineBalustrade(roomGo.transform, new Vector3(15.35f, yFloor, -1.35f), new Vector3(15.35f, yFloor, 1.35f), wallLowerMat, brassMat, "ElevatorShaft_EastRailing_G");
+                }
+
+                // Grand Hotel Main Entrance Double Doorway on South wall of Grand Marble Lobby
+                if (room.Type == RoomType.Lobby)
+                {
+                    BuildHotelMainEntrancePortal(roomGo.transform, new Vector3(1.0f, yFloor, -5.82f), wallLowerMat, brassMat);
+                }
             }
 
             // 2. Room Ceiling Slab (With precise open shafts for Elevator and Central Staircase)
@@ -914,6 +934,54 @@ namespace TomorrowsCrime.Procedural.Hotel
             if (r != null) Object.DestroyImmediate(r);
         }
 
+        private static void BuildHotelMainEntrancePortal(Transform parent, Vector3 pos, Material woodMat, Material brassMat)
+        {
+            var portal = new GameObject("Hotel_MainEntrance_Doorway");
+            portal.transform.SetParent(parent, false);
+            portal.transform.position = pos;
+
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var jamb = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                jamb.name = side < 0 ? "Entrance_Jamb_W" : "Entrance_Jamb_E";
+                jamb.transform.SetParent(portal.transform, false);
+                jamb.transform.localPosition = new Vector3(side * 1.45f, 1.50f, 0f);
+                jamb.transform.localScale = new Vector3(0.32f, 3.00f, 0.24f);
+                if (jamb.GetComponent<Renderer>() != null && woodMat != null) jamb.GetComponent<Renderer>().sharedMaterial = woodMat;
+            }
+
+            var lintel = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            lintel.name = "Entrance_Lintel";
+            lintel.transform.SetParent(portal.transform, false);
+            lintel.transform.localPosition = new Vector3(0f, 2.95f, 0f);
+            lintel.transform.localScale = new Vector3(3.30f, 0.34f, 0.26f);
+            if (lintel.GetComponent<Renderer>() != null && woodMat != null) lintel.GetComponent<Renderer>().sharedMaterial = woodMat;
+
+            var plaque = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            plaque.name = "Entrance_BrassCrest";
+            plaque.transform.SetParent(portal.transform, false);
+            plaque.transform.localPosition = new Vector3(0f, 2.95f, 0.14f);
+            plaque.transform.localScale = new Vector3(1.60f, 0.16f, 0.03f);
+            if (plaque.GetComponent<Renderer>() != null && brassMat != null) plaque.GetComponent<Renderer>().sharedMaterial = brassMat;
+
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var leaf = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                leaf.name = side < 0 ? "Entrance_Door_W" : "Entrance_Door_E";
+                leaf.transform.SetParent(portal.transform, false);
+                leaf.transform.localPosition = new Vector3(side * 0.65f, 1.40f, 0f);
+                leaf.transform.localScale = new Vector3(1.26f, 2.75f, 0.10f);
+                if (leaf.GetComponent<Renderer>() != null && woodMat != null) leaf.GetComponent<Renderer>().sharedMaterial = woodMat;
+
+                var handle = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                handle.name = "Entrance_BrassHandle";
+                handle.transform.SetParent(leaf.transform, false);
+                handle.transform.localPosition = new Vector3(side < 0 ? 0.38f : -0.38f, -0.05f, 0.70f);
+                handle.transform.localScale = new Vector3(0.08f, 0.20f, 0.60f);
+                if (handle.GetComponent<Renderer>() != null && brassMat != null) handle.GetComponent<Renderer>().sharedMaterial = brassMat;
+            }
+        }
+
         private static void BuildStairLanding(Transform parent, Vector3 center, Vector3 size, Material woodMat, Material walnutMat, Material brassMat, Material marbleMat, string name)
         {
             var landing = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -934,17 +1002,6 @@ namespace TomorrowsCrime.Procedural.Hotel
             if (trRend != null && brassMat != null) trRend.sharedMaterial = brassMat;
             var trCol = trim.GetComponent<Collider>();
             if (trCol != null) Object.DestroyImmediate(trCol);
-
-            // Structural Support Column beneath the landing
-            var column = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            column.name = $"{name}_Support_Column";
-            column.transform.SetParent(landing.transform);
-            column.transform.localPosition = new Vector3(0f, -0.5f - 1.25f / size.y, 0f);
-            column.transform.localScale = new Vector3(0.40f / size.x, 2.50f / size.y, 0.40f / size.z);
-            var colRend = column.GetComponent<Renderer>();
-            if (colRend != null && walnutMat != null) colRend.sharedMaterial = walnutMat;
-            var colCol = column.GetComponent<Collider>();
-            if (colCol != null) Object.DestroyImmediate(colCol);
         }
 
         private static void BuildHotelElevator(Transform parent, Dictionary<string, Material> mats)
@@ -1417,14 +1474,21 @@ namespace TomorrowsCrime.Procedural.Hotel
             var frCol = frame.GetComponent<Collider>();
             if (frCol != null) Object.DestroyImmediate(frCol);
 
-            // Frosted Recessed Glass Pane
+            // Frosted Moonlit Glass Pane (soft illuminated blue-ivory glass instead of dark brown wood)
             var pane = GameObject.CreatePrimitive(PrimitiveType.Cube);
             pane.name = $"{name}_GlassPane";
             pane.transform.SetParent(winRoot.transform);
-            pane.transform.localPosition = new Vector3(0f, 0f, 0.02f);
+            pane.transform.localPosition = new Vector3(0f, 0f, 0.055f);
             pane.transform.localScale = new Vector3(width, height, 0.02f);
             var pRend = pane.GetComponent<Renderer>();
-            if (pRend != null && frameMat != null) pRend.sharedMaterial = frameMat;
+            if (pRend != null)
+            {
+                var glassMat = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
+                glassMat.color = new Color(0.72f, 0.84f, 0.96f, 1f);
+                glassMat.EnableKeyword("_EMISSION");
+                glassMat.SetColor("_EmissionColor", new Color(0.28f, 0.36f, 0.48f));
+                pRend.sharedMaterial = glassMat;
+            }
             var pCol = pane.GetComponent<Collider>();
             if (pCol != null) Object.DestroyImmediate(pCol);
 
@@ -2261,8 +2325,8 @@ namespace TomorrowsCrime.Procedural.Hotel
 
             if (size.x >= 12f)
             {
-                // Wide Suite Layout (14m or 16m wide): Bedroom on East, En-Suite Bathroom on West
-                Vector3 bedCenter = new Vector3(center.x + 2.5f, yFloor, center.z + size.z * 0.20f);
+                // Wide Suite Layout (14m or 16m wide): Bedroom on East with headboard flush against North wall, En-Suite Bathroom on West
+                Vector3 bedCenter = new Vector3(center.x + 2.5f, yFloor, center.z + size.z * 0.5f - 1.45f);
 
                 if (layoutType == 1)
                 {
@@ -2306,8 +2370,8 @@ namespace TomorrowsCrime.Procedural.Hotel
             }
             else
             {
-                // Compact Suite Layout (8m x 8m or 10m x 8m): Bed shifted comfortably North-East away from South entrance doorway
-                Vector3 bedCenter = new Vector3(center.x + 2.1f, yFloor, center.z + 0.8f);
+                // Compact Suite Layout (8m x 8m or 10m x 8m): Bed headboard flush against North wall, away from South entrance doorway
+                Vector3 bedCenter = new Vector3(center.x + 1.85f, yFloor, center.z + size.z * 0.5f - 1.45f);
 
                 if (layoutType == 1)
                 {
@@ -2333,7 +2397,7 @@ namespace TomorrowsCrime.Procedural.Hotel
                 }
 
                 // Grounded Bedside Nightstand & Writing Desk matching room anchors so props never float
-                BuildSolidTable(suiteRoot.transform, new Vector3(center.x + 3.85f, yFloor, center.z + 1.25f),
+                BuildSolidTable(suiteRoot.transform, new Vector3(center.x + 3.85f, yFloor, center.z + size.z * 0.5f - 0.70f),
                     new Vector3(0.70f, 0.68f, 0.65f), walnutMat, $"{room.RoomId}_Nightstand");
                 BuildSolidTable(suiteRoot.transform, new Vector3(center.x + 3.70f, yFloor, center.z - 1.20f),
                     new Vector3(0.95f, 0.85f, 1.50f), mahoganyMat, $"{room.RoomId}_WritingDesk");
@@ -2485,6 +2549,13 @@ namespace TomorrowsCrime.Procedural.Hotel
             counter.transform.localScale = new Vector3(0.96f, 0.06f, 0.56f);
             if (counter.GetComponent<Renderer>() != null) counter.GetComponent<Renderer>().sharedMaterial = marbleIvoryMat;
 
+            var basin = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            basin.name = "Vanity_Basin";
+            basin.transform.SetParent(vanityRoot.transform);
+            basin.transform.localPosition = new Vector3(0f, 0.88f, -0.04f);
+            basin.transform.localScale = new Vector3(0.44f, 0.045f, 0.34f);
+            if (basin.GetComponent<Renderer>() != null) basin.GetComponent<Renderer>().sharedMaterial = whiteMat;
+
             var spout = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             spout.name = "Brass_Faucet";
             spout.transform.SetParent(vanityRoot.transform);
@@ -2494,7 +2565,7 @@ namespace TomorrowsCrime.Procedural.Hotel
 
             // Framed Mirror mounted flush onto the North wall (no floating!)
             var mirrorFrame = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            mirrorFrame.name = "Vanity_MirrorFrame";
+            mirrorFrame.name = "Vanity_FramedMirror";
             mirrorFrame.transform.SetParent(vanityRoot.transform);
             mirrorFrame.transform.localPosition = new Vector3(0f, 1.55f, 0.25f);
             mirrorFrame.transform.localScale = new Vector3(0.82f, 1.05f, 0.04f);

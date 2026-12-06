@@ -142,7 +142,7 @@ namespace TomorrowsCrime.UI.Modals
             if (string.IsNullOrEmpty(line) || line == _lastSpokenLine || _activeNpc == null) return;
             _lastSpokenLine = line;
             var role = _activeNpc.Profile != null ? _activeNpc.Profile.Role : TomorrowsCrime.Procedural.NPCs.NPCRole.Concierge;
-            NPCTextToSpeechService.Speak(_activeNpc.CharacterId, role, line);
+            NPCTextToSpeechService.Speak(_activeNpc.CharacterId, role, line, _activeNpc.Profile);
         }
 
         private void OnDisable()
