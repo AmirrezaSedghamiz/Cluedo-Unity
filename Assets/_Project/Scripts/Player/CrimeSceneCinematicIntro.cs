@@ -38,7 +38,8 @@ namespace TomorrowsCrime.Player
 
             if (_playerController != null)
             {
-                _playerController.IsInputBlocked = true;
+                _playerController.SetInputBlocked(true);
+                SetPlayerViewmodelVisible(false);
             }
 
             if (SimulationManager.Instance != null && SimulationManager.Instance.Clock != null)
@@ -80,17 +81,35 @@ namespace TomorrowsCrime.Player
         {
             if (_cinematicCamera == null) return;
 
-            // Smooth 20-second multi-angle crime scene orbit & reveal over the victim's body
+            // Smooth 20-second elevated sweep inside the clear crime-scene perimeter with wall/door collision avoidance
             float smooth = t * t * (3f - 2f * t);
-            float angle = Mathf.Lerp(-135f, 45f, smooth) * Mathf.Deg2Rad;
-            float radius = Mathf.Lerp(2.15f, 1.55f, smooth);
-            float height = Mathf.Lerp(2.25f, 1.45f, smooth);
+            float angle = Mathf.Lerp(-55f, 55f, smooth) * Mathf.Deg2Rad;
+            float radius = Mathf.Lerp(1.85f, 1.45f, smooth);
+            float height = Mathf.Lerp(2.15f, 1.45f, smooth);
 
-            Vector3 camPos = _bodyPosition + new Vector3(Mathf.Cos(angle) * radius, height, Mathf.Sin(angle) * radius);
             Vector3 lookTarget = _bodyPosition + new Vector3(0f, 0.25f, 0f);
+            Vector3 desiredCamPos = _bodyPosition + new Vector3(Mathf.Sin(angle) * radius, height, -Mathf.Cos(angle) * radius * 0.75f);
 
-            _cinematicCamera.transform.position = camPos;
+            // Prevent camera from clipping into doors, walls, or NPCs
+            if (Physics.Linecast(lookTarget, desiredCamPos, out RaycastHit hit, ~0, QueryTriggerInteraction.Ignore))
+            {
+                Vector3 dirToLook = (lookTarget - hit.point).normalized;
+                desiredCamPos = hit.point + dirToLook * 0.28f;
+            }
+
+            _cinematicCamera.transform.position = desiredCamPos;
             _cinematicCamera.transform.LookAt(lookTarget);
+        }
+
+        private void SetPlayerViewmodelVisible(bool visible)
+        {
+            if (_playerController == null) return;
+            var vm = _playerController.GetComponent<PlayerViewmodelAnimator>();
+            if (vm == null) return;
+            foreach (var r in vm.GetComponentsInChildren<Renderer>(true))
+            {
+                r.enabled = visible;
+            }
         }
 
         public void StopIntro(bool restoreState = true)
@@ -108,6 +127,7 @@ namespace TomorrowsCrime.Player
             {
                 if (_playerController != null)
                 {
+                    SetPlayerViewmodelVisible(true);
                     _playerController.SetInputBlocked(false);
                 }
 

@@ -95,14 +95,11 @@ namespace TomorrowsCrime.World
             _isHeld = true;
             locationState = PropLocationState.HeldByPlayer;
 
-            // Parent to interactor camera or transform
-            var cam = interactor.GetComponentInChildren<Camera>();
-            Transform holdTarget = cam != null ? cam.transform : interactor.transform;
-
-            transform.SetParent(holdTarget);
-            transform.localPosition = new Vector3(0.35f, -0.25f, 0.6f);
-            transform.localRotation = Quaternion.Euler(15f, -30f, 10f);
-
+            // Store keycard cleanly in the player's Case Bag (hide world mesh & colliders so it never gets stuck in front of the camera)
+            foreach (var r in GetComponentsInChildren<Renderer>(true))
+            {
+                r.enabled = false;
+            }
             foreach (var c in GetComponentsInChildren<Collider>(true))
             {
                 c.enabled = false;
@@ -124,7 +121,14 @@ namespace TomorrowsCrime.World
                 InvestigationKnowledgeService.Instance.DiscoverEvidence(keyEvidence, loop, simTime);
             }
 
-            Debug.Log($"[InteractableKey] Player picked up {keyDisplayName}. World state '{keyId}' set to HeldByPlayer.");
+            TomorrowsCrime.Audio.AudioManager.Instance?.PlayPaperRustle();
+            TomorrowsCrime.UI.Core.UIManager.Instance?.ShowToast(
+                "KEYCARD IN CASE BAG",
+                $"{keyDisplayName} added to your bag. Press [E] on its locked door to unlock.",
+                TomorrowsCrime.UI.Styling.UITheme.BrassHighlight
+            );
+
+            Debug.Log($"[InteractableKey] Player collected {keyDisplayName} into Case Bag. World state '{keyId}' set to HeldByPlayer.");
         }
 
         public void Drop(GameObject interactor)

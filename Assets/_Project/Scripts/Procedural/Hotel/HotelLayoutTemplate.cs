@@ -47,9 +47,9 @@ namespace TomorrowsCrime.Procedural.Hotel
             var reception = CreateRoom(rng, "room_reception", "Front Reception & Key Station", RoomType.Reception, 0,
                 new Vector3(0f, 2.25f, 10f), new Vector3(16f, 4.5f, 8f),
                 "FloorCheckerMarble", "WallpaperEmerald", "WoodMahogany", new Color(0.6f, 0.95f, 0.7f), 2.4f, 12f);
-            reception.AddAnchor("anchor_reception_counter", AnchorCategory.Counter, new Vector3(0f, 1.05f, 8.8f));
-            reception.AddAnchor("anchor_reception_desk", AnchorCategory.Desk, new Vector3(0f, 0.82f, 9.4f));
-            reception.AddAnchor("anchor_reception_key_rack", AnchorCategory.KeyStation, new Vector3(0.5f, 1.35f, 10.9f));
+            reception.AddAnchor("anchor_reception_counter", AnchorCategory.Counter, new Vector3(-0.8f, 1.08f, 8.6f));
+            reception.AddAnchor("anchor_reception_desk", AnchorCategory.Desk, new Vector3(0.8f, 1.08f, 8.6f));
+            reception.AddAnchor("anchor_reception_key_rack", AnchorCategory.KeyStation, new Vector3(0f, 1.08f, 8.6f));
             reception.AddAnchor("anchor_reception_safe", AnchorCategory.Desk, new Vector3(5.2f, 1.42f, 13.5f));
             rooms.Add(reception);
 
@@ -119,7 +119,7 @@ namespace TomorrowsCrime.Procedural.Hotel
             var office = CreateRoom(rng, "room_staff_office", "Manager's Executive Office", RoomType.StaffOffice, 0,
                 new Vector3(21f, 2.25f, 4f), new Vector3(10f, 4.5f, 8f),
                 "WoodWalnut", "WallpaperArtDecoDamask", "WoodMahogany", new Color(0.6f, 0.95f, 0.7f), 2.2f, 12f);
-            office.AddAnchor("anchor_office_desk", AnchorCategory.Desk, new Vector3(22f, 0.85f, 4f));
+            office.AddAnchor("anchor_office_desk", AnchorCategory.Desk, new Vector3(21.5f, 0.86f, 5.0f));
             office.AddAnchor("anchor_office_cabinet", AnchorCategory.Shelf, new Vector3(24.5f, 1.25f, 6.5f));
             office.AddAnchor("anchor_office_safe", AnchorCategory.FloorCorner, new Vector3(24.5f, 0.90f, 1.5f));
             rooms.Add(office);
@@ -143,8 +143,7 @@ namespace TomorrowsCrime.Procedural.Hotel
             var upperCorridor = CreateRoom(rng, "room_upper_corridor", "Floor 1 Grand Gallery Corridor", RoomType.UpperLanding, 1,
                 new Vector3(6f, 7.25f, 0f), new Vector3(20f, 4.5f, 6f),
                 "CarpetBurgundy", "WallpaperEmerald", "WoodMahogany", new Color(1.0f, 0.88f, 0.65f), 2.8f, 16f);
-            upperCorridor.AddAnchor("anchor_upper_hall_table", AnchorCategory.Tabletop, new Vector3(4f, 5.85f, 1.5f));
-            upperCorridor.AddAnchor("anchor_upper_hall_sconce", AnchorCategory.Wall, new Vector3(0f, 6.6f, 2.85f));
+            upperCorridor.AddAnchor("anchor_upper_hall_table", AnchorCategory.Tabletop, new Vector3(4.0f, 5.86f, 2.55f));
             upperCorridor.AddConnection(new DoorwayConnection("conn_upper_library", "room_upper_corridor", "room_library", new Vector3(-4f, 5f, 0f), new Vector3(0f, 90f, 0f), false, null, "Grand Library Archway"));
             upperCorridor.AddConnection(new DoorwayConnection("conn_upper_room101", "room_upper_corridor", "room_guest_101", new Vector3(1f, 5f, 3f), Vector3.zero, true, "key_room_101", "Room 101 Door"));
             upperCorridor.AddConnection(new DoorwayConnection("conn_upper_room102", "room_upper_corridor", "room_guest_102", new Vector3(10f, 5f, 3f), Vector3.zero, true, "key_room_102", "Room 102 VIP Suite Door"));
@@ -358,7 +357,7 @@ namespace TomorrowsCrime.Procedural.Hotel
             var skyFoyer = CreateRoom(rng, "room_floor3_sky_foyer", "Floor 3 Sky Foyer & Grand Landing", RoomType.Floor3SkyFoyer, 3,
                 new Vector3(6f, 17.25f, 0f), new Vector3(20f, 4.5f, 6f),
                 "FloorCheckerMarble", "WallpaperArtDecoDamask", "BrassGold", new Color(0.85f, 0.90f, 1.0f), 3.0f, 18f);
-            skyFoyer.AddAnchor("anchor_sky_foyer_pedestal", AnchorCategory.Tabletop, new Vector3(4f, 15.85f, 1.5f));
+            skyFoyer.AddAnchor("anchor_sky_foyer_pedestal", AnchorCategory.Tabletop, new Vector3(4.0f, 15.86f, 2.55f));
             skyFoyer.AddConnection(new DoorwayConnection("conn_sky_penthouse", "room_floor3_sky_foyer", "room_crown_penthouse", new Vector3(-4f, 15f, 0f), new Vector3(0f, 90f, 0f), true, "key_penthouse", "Crown Penthouse Gilded Double Door"));
             skyFoyer.AddConnection(new DoorwayConnection("conn_sky_observatory", "room_floor3_sky_foyer", "room_observatory", new Vector3(1f, 15f, 3f), Vector3.zero, true, "key_observatory", "Clock Tower Observatory Door"));
             skyFoyer.AddConnection(new DoorwayConnection("conn_sky_vip301", "room_floor3_sky_foyer", "room_vip_301", new Vector3(10f, 15f, 3f), Vector3.zero, true, "key_vip_301", "Royal Penthouse 301 Door"));

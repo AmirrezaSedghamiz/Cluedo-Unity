@@ -25,10 +25,130 @@ namespace TomorrowsCrime.UI.Modals
     {
         private NPCController _activeNpc;
         private string _currentDialogueText = "";
-        private string _currentTopicTitle = "INTERROGATION";
+        private string _currentTopicTitle = "GREETING";
+        private string _lastSpokenLine = "";
         private Vector2 _scrollPos = Vector2.zero;
-        private Vector2 _dialogueScrollPos = Vector2.zero;
         private bool _isConfrontingEvidence = false;
+        private Camera _dialogueCamera;
+        private float _cinematicTimer = 0f;
+
+        private void Update()
+        {
+            var uiMgr = UIManager.Instance;
+            bool isActive = uiMgr != null && uiMgr.CurrentState == UIState.NPCDialogueModal && uiMgr.CurrentInteractingNpc != null;
+
+            if (!isActive)
+            {
+                CleanupDialogueCinematic();
+                return;
+            }
+
+            if (_activeNpc != uiMgr.CurrentInteractingNpc)
+            {
+                _activeNpc = uiMgr.CurrentInteractingNpc;
+                _currentDialogueText = "";
+                _currentTopicTitle = "GREETING";
+                _lastSpokenLine = "";
+                _isConfrontingEvidence = false;
+                _cinematicTimer = 0f;
+                SetupDialogueCamera();
+                SpeakCurrentLine(GetDefaultGreeting());
+            }
+
+            _cinematicTimer += Time.unscaledDeltaTime;
+            UpdateDialogueCamera();
+        }
+
+        private void SetupDialogueCamera()
+        {
+            CleanupDialogueCameraOnly();
+            if (_activeNpc == null) return;
+
+            var camGo = new GameObject("Dialogue_CinematicCamera");
+            _dialogueCamera = camGo.AddComponent<Camera>();
+            _dialogueCamera.depth = 45f;
+            _dialogueCamera.fieldOfView = 42f;
+            _dialogueCamera.nearClipPlane = 0.08f;
+
+            // Hide player viewmodel arms during cinematic conversation
+            var player = FindAnyObjectByType<TomorrowsCrime.Player.PlayerController>();
+            if (player != null)
+            {
+                var vm = player.GetComponent<TomorrowsCrime.Player.PlayerViewmodelAnimator>();
+                if (vm != null)
+                {
+                    foreach (var r in vm.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
+                }
+            }
+
+            UpdateDialogueCamera();
+        }
+
+        private void UpdateDialogueCamera()
+        {
+            if (_dialogueCamera == null || _activeNpc == null) return;
+
+            Transform npcT = _activeNpc.transform;
+            Vector3 lookTarget = npcT.position + Vector3.up * 1.48f;
+            float subtleDrift = Mathf.Sin(_cinematicTimer * 0.45f) * 0.06f;
+
+            // Witcher-style medium close-up framing slightly off-center to the right so NPC stands cleanly on left-center
+            Vector3 desiredPos = npcT.position + npcT.forward * (1.35f + subtleDrift) + npcT.right * 0.32f + Vector3.up * 1.54f;
+
+            if (Physics.Linecast(lookTarget, desiredPos, out RaycastHit hit, ~0, QueryTriggerInteraction.Ignore))
+            {
+                if (!hit.collider.transform.IsChildOf(npcT))
+                {
+                    desiredPos = hit.point + (lookTarget - hit.point).normalized * 0.22f;
+                }
+            }
+
+            _dialogueCamera.transform.position = desiredPos;
+            _dialogueCamera.transform.LookAt(lookTarget);
+        }
+
+        private void CleanupDialogueCameraOnly()
+        {
+            if (_dialogueCamera != null)
+            {
+                Destroy(_dialogueCamera.gameObject);
+                _dialogueCamera = null;
+            }
+        }
+
+        private void CleanupDialogueCinematic()
+        {
+            if (_dialogueCamera != null || _activeNpc != null)
+            {
+                CleanupDialogueCameraOnly();
+                NPCTextToSpeechService.StopSpeaking();
+                _activeNpc = null;
+                _lastSpokenLine = "";
+
+                var player = FindAnyObjectByType<TomorrowsCrime.Player.PlayerController>();
+                if (player != null)
+                {
+                    var vm = player.GetComponent<TomorrowsCrime.Player.PlayerViewmodelAnimator>();
+                    if (vm != null)
+                    {
+                        foreach (var r in vm.GetComponentsInChildren<Renderer>(true)) r.enabled = true;
+                    }
+                }
+            }
+        }
+
+        private void SpeakCurrentLine(string line)
+        {
+            if (string.IsNullOrEmpty(line) || line == _lastSpokenLine || _activeNpc == null) return;
+            _lastSpokenLine = line;
+            var role = _activeNpc.Profile != null ? _activeNpc.Profile.Role : TomorrowsCrime.Procedural.NPCs.NPCRole.Concierge;
+            NPCTextToSpeechService.Speak(_activeNpc.CharacterId, role, line);
+        }
+
+        private void OnDisable()
+        {
+            CleanupDialogueCinematic();
+        }
 
         private void OnGUI()
         {
@@ -42,172 +162,76 @@ namespace TomorrowsCrime.UI.Modals
                 return;
             }
 
-            // Dark theatrical backdrop
-            Rect fullScreen = new Rect(0, 0, Screen.width, Screen.height);
-            UITheme.DrawSolidRect(fullScreen, new Color(0.03f, 0.05f, 0.08f, 0.88f));
+            // Witcher-style Cinema Letterbox Bars (leaves 3D character fully visible!)
+            float barH = 54f;
+            UITheme.DrawSolidRect(new Rect(0, 0, Screen.width, barH), new Color(0.02f, 0.03f, 0.05f, 0.96f));
+            UITheme.DrawSolidRect(new Rect(0, Screen.height - barH, Screen.width, barH), new Color(0.02f, 0.03f, 0.05f, 0.96f));
+            UITheme.DrawSolidRect(new Rect(0, barH - 1f, Screen.width, 1f), new Color(UITheme.PolishedBrass.r, UITheme.PolishedBrass.g, UITheme.PolishedBrass.b, 0.45f));
+            UITheme.DrawSolidRect(new Rect(0, Screen.height - barH, Screen.width, 1f), new Color(UITheme.PolishedBrass.r, UITheme.PolishedBrass.g, UITheme.PolishedBrass.b, 0.45f));
 
-            float modalWidth = Mathf.Min(920f, Screen.width - 48f);
-            float modalHeight = Mathf.Min(600f, Screen.height - 48f);
-            float x = (Screen.width - modalWidth) * 0.5f;
-            float y = (Screen.height - modalHeight) * 0.5f;
-
-            Rect modalRect = new Rect(x, y, modalWidth, modalHeight);
-            UITheme.DrawShadow(modalRect, 8f, 0.6f);
-            UITheme.DrawSolidRect(modalRect, UITheme.ObsidianSurface);
-            UITheme.DrawOrnateFrame(modalRect, UITheme.PolishedBrass, UITheme.BrassHighlight, 2f);
-
-            // Modal Header
-            DrawModalHeader(x, y, modalWidth);
-
-            // Main Content: Left Portrait/Profile Column, Right Interrogation Dialogue Column
-            float contentY = y + 76f;
-            float contentHeight = modalHeight - 94f;
-            float leftColWidth = 265f;
-            float rightColWidth = modalWidth - leftColWidth - 44f;
-
-            Rect leftRect = new Rect(x + 18f, contentY, leftColWidth, contentHeight);
-            Rect rightRect = new Rect(x + leftColWidth + 28f, contentY, rightColWidth, contentHeight);
-
-            DrawSuspectProfileColumn(leftRect);
-            DrawInterrogationColumn(rightRect);
-        }
-
-        private void DrawModalHeader(float x, float y, float width)
-        {
-            Rect headerRect = new Rect(x + 18f, y + 14f, width - 36f, 46f);
-            GUILayout.BeginArea(headerRect);
-            GUILayout.BeginHorizontal();
-
-            bool isOfficer = _activeNpc != null && _activeNpc.Profile != null &&
+            // Top Cinema Bar: Speaker Name & Role on Left, Actions on Right
+            bool isOfficer = _activeNpc.Profile != null &&
                              _activeNpc.Profile.Role == TomorrowsCrime.Procedural.NPCs.NPCRole.PoliceOfficer;
-            string headerLabel = isOfficer ? "CRIME SCENE OFFICER • POLICE BRIEFING" : "PERSON OF INTEREST • INTERROGATION";
-            GUILayout.Label(headerLabel, UITheme.HeaderStyle);
-            GUILayout.FlexibleSpace();
-
-            if (GUILayout.Button("Step Away  [Esc]", UITheme.ButtonStyle, GUILayout.Width(145f), GUILayout.Height(32f)))
+            string roleTag = isOfficer ? "METROPOLITAN POLICE" : _activeNpc.CharacterRole.ToUpper();
+            var topNameStyle = new GUIStyle(UITheme.HeaderStyle)
             {
-                UIManager.Instance.CloseModal();
-            }
-
-            GUILayout.EndHorizontal();
-            GUILayout.EndArea();
-
-            // Subtle divider rule
-            UITheme.DrawSolidRect(new Rect(x + 18f, y + 64f, width - 36f, 1f), new Color(UITheme.PolishedBrass.r, UITheme.PolishedBrass.g, UITheme.PolishedBrass.b, 0.55f));
-        }
-
-        private void DrawSuspectProfileColumn(Rect rect)
-        {
-            UITheme.DrawSolidRect(rect, UITheme.MeridianMidnight);
-            UITheme.DrawBorder(rect, new Color(UITheme.PolishedBrass.r, UITheme.PolishedBrass.g, UITheme.PolishedBrass.b, 0.45f), 1f);
-
-            GUILayout.BeginArea(new Rect(rect.x + 16f, rect.y + 16f, rect.width - 32f, rect.height - 32f));
-
-            // Wax Seal Stamp
-            float sealSize = 56f;
-            Rect sealRect = new Rect((rect.width - 32f - sealSize) * 0.5f, 4f, sealSize, sealSize);
-            UITheme.DrawWaxSeal(sealRect);
-            GUILayout.Space(70f);
-
-            // Suspect Name & Friendly Role
-            var nameStyle = new GUIStyle(UITheme.SubHeaderStyle)
-            {
-                alignment = TextAnchor.MiddleCenter,
-                fontSize = 16,
+                fontSize = 15,
                 fontStyle = FontStyle.Bold,
                 normal = { textColor = UITheme.BrassHighlight }
             };
-            GUILayout.Label(_activeNpc.CharacterDisplayName, nameStyle);
+            GUI.Label(new Rect(24f, 12f, 520f, 30f), $"{_activeNpc.CharacterDisplayName.ToUpper()}  <size=11><color=#A6AEB8>• {roleTag}</color></size>", topNameStyle);
 
-            string friendlyRole = _activeNpc.Profile != null && _activeNpc.Profile.Role == TomorrowsCrime.Procedural.NPCs.NPCRole.PoliceOfficer
-                ? "Metropolitan Police"
-                : _activeNpc.CharacterRole;
-
-            var roleStyle = new GUIStyle(UITheme.BodyMutedStyle)
+            if (GUI.Button(new Rect(Screen.width - 310f, 11f, 145f, 32f), "Make Accusation", UITheme.ButtonStyle))
             {
-                alignment = TextAnchor.MiddleCenter,
-                fontSize = 12,
-                normal = { textColor = UITheme.PeacockTeal }
-            };
-            GUILayout.Label(friendlyRole, roleStyle);
-
-            GUILayout.Space(12f);
-            UITheme.DrawSolidRect(GUILayoutUtility.GetRect(rect.width - 32f, 1f), new Color(UITheme.PolishedBrass.r, UITheme.PolishedBrass.g, UITheme.PolishedBrass.b, 0.25f));
-            GUILayout.Space(12f);
-
-            // Profile Attributes
-            var bodyStyle = new GUIStyle(UITheme.BodyStyle) { fontSize = 12, richText = true };
-            if (_activeNpc.Profile != null)
-            {
-                var p = _activeNpc.Profile;
-                GUILayout.Label($"<color=#A6AEB8>Age:</color>  {p.Age}", bodyStyle);
-                GUILayout.Space(4f);
-                GUILayout.Label($"<color=#A6AEB8>Station:</color>  {p.AssignedRoomId ?? "Reception"}", bodyStyle);
-                GUILayout.Space(4f);
-                GUILayout.Label($"<color=#A6AEB8>Demeanor:</color>  {(p.Personality.Honesty < 0.4f ? "Guarded" : "Composed")}", bodyStyle);
-                GUILayout.Space(4f);
-                GUILayout.Label($"<color=#A6AEB8>Vigilance:</color>  {(p.Personality.Caution > 0.6f ? "Alert" : "Routine")}", bodyStyle);
-            }
-            else
-            {
-                GUILayout.Label("<color=#A6AEB8>Post:</color>  Front Desk", bodyStyle);
-                GUILayout.Space(4f);
-                GUILayout.Label("<color=#A6AEB8>Demeanor:</color>  Formal, disciplined", bodyStyle);
-            }
-
-            GUILayout.FlexibleSpace();
-
-            // Direct Accuse Shortcut Button
-            if (UITheme.DrawLuxeButton(new Rect(0, rect.height - 76f, rect.width - 32f, 40f), "MAKE ACCUSATION", isPrimary: false))
-            {
+                CleanupDialogueCinematic();
                 TriggerAccusationScreen();
+                return;
+            }
+            if (GUI.Button(new Rect(Screen.width - 155f, 11f, 135f, 32f), "Step Away [Esc]", UITheme.PrimaryButtonStyle))
+            {
+                CleanupDialogueCinematic();
+                UIManager.Instance.CloseModal();
+                return;
             }
 
-            GUILayout.EndArea();
-        }
+            // Spoken Line Subtitle Bar (Bottom Center-Left, clear of choices)
+            string quote = string.IsNullOrEmpty(_currentDialogueText) ? GetDefaultGreeting() : _currentDialogueText;
+            SpeakCurrentLine(quote);
 
-        private void DrawInterrogationColumn(Rect rect)
-        {
-            UITheme.DrawSolidRect(rect, UITheme.MeridianMidnight);
-            UITheme.DrawBorder(rect, new Color(UITheme.PolishedBrass.r, UITheme.PolishedBrass.g, UITheme.PolishedBrass.b, 0.45f), 1f);
+            float choiceW = Mathf.Min(390f, Screen.width * 0.36f);
+            float subW = Screen.width - choiceW - 60f;
+            float subH = 98f;
+            float subX = 24f;
+            float subY = Screen.height - barH - subH - 14f;
 
-            GUILayout.BeginArea(new Rect(rect.x + 18f, rect.y + 16f, rect.width - 36f, rect.height - 32f));
+            Rect subRect = new Rect(subX, subY, subW, subH);
+            UITheme.DrawSolidRect(subRect, new Color(0.03f, 0.04f, 0.06f, 0.86f));
+            UITheme.DrawBorder(subRect, new Color(UITheme.PolishedBrass.r, UITheme.PolishedBrass.g, UITheme.PolishedBrass.b, 0.45f), 1f);
+            UITheme.DrawSolidRect(new Rect(subX, subY, 4f, subH), UITheme.PolishedBrass);
 
-            // Scrollable Speech Card
-            float dialogueBoxHeight = 205f;
-            Rect dialogueBoxRect = new Rect(0, 0, rect.width - 36f, dialogueBoxHeight);
-            UITheme.DrawSolidRect(dialogueBoxRect, UITheme.ObsidianSurface);
-            UITheme.DrawBorder(dialogueBoxRect, new Color(UITheme.PolishedBrass.r, UITheme.PolishedBrass.g, UITheme.PolishedBrass.b, 0.55f), 1f);
-            UITheme.DrawSolidRect(new Rect(0, 0, 4f, dialogueBoxHeight), UITheme.PolishedBrass);
-
-            GUILayout.BeginArea(new Rect(dialogueBoxRect.x + 16f, dialogueBoxRect.y + 12f, dialogueBoxRect.width - 28f, dialogueBoxRect.height - 24f));
-            var topicStyle = new GUIStyle(UITheme.SubHeaderStyle)
+            GUILayout.BeginArea(new Rect(subX + 16f, subY + 10f, subW - 28f, subH - 20f));
+            var subTextStyle = new GUIStyle(UITheme.BodyStyle)
             {
-                fontSize = 12,
-                fontStyle = FontStyle.Bold,
-                normal = { textColor = UITheme.BrassHighlight }
-            };
-            GUILayout.Label(_currentTopicTitle.ToUpper(), topicStyle);
-            GUILayout.Space(6f);
-
-            string quote = string.IsNullOrEmpty(_currentDialogueText)
-                ? GetDefaultGreeting()
-                : _currentDialogueText;
-
-            _dialogueScrollPos = GUILayout.BeginScrollView(_dialogueScrollPos);
-            var quoteStyle = new GUIStyle(UITheme.BodyStyle)
-            {
-                fontSize = 13,
+                fontSize = 14,
                 wordWrap = true,
+                richText = true,
                 normal = { textColor = UITheme.TextIvory }
             };
-            GUILayout.Label($"\"{quote}\"", quoteStyle);
-            GUILayout.EndScrollView();
+            string speakingTag = NPCTextToSpeechService.IsSpeaking ? " <color=#E5A93C>[Speaking]</color>" : "";
+            GUILayout.Label($"<color=#F5D973><b>{_activeNpc.CharacterDisplayName}:</b></color>{speakingTag} \"{quote}\"", subTextStyle);
             GUILayout.EndArea();
 
-            GUILayout.Space(dialogueBoxHeight + 16f);
+            // Witcher-style Compact Dialogue Choices Docked on Bottom-Right
+            float choiceH = 220f;
+            float choiceX = Screen.width - choiceW - 20f;
+            float choiceY = Screen.height - barH - choiceH - 14f;
+            Rect choiceRect = new Rect(choiceX, choiceY, choiceW, choiceH);
 
-            // Inquiries List or Evidence Confrontation
+            UITheme.DrawShadow(choiceRect, 4f, 0.55f);
+            UITheme.DrawSolidRect(choiceRect, new Color(UITheme.ObsidianSurface.r, UITheme.ObsidianSurface.g, UITheme.ObsidianSurface.b, 0.94f));
+            UITheme.DrawBorder(choiceRect, new Color(UITheme.PolishedBrass.r, UITheme.PolishedBrass.g, UITheme.PolishedBrass.b, 0.65f), 1f);
+
+            GUILayout.BeginArea(new Rect(choiceX + 12f, choiceY + 10f, choiceW - 24f, choiceH - 20f));
             if (_isConfrontingEvidence)
             {
                 DrawEvidenceConfrontationMenu();
@@ -216,7 +240,6 @@ namespace TomorrowsCrime.UI.Modals
             {
                 DrawInquiryOptions();
             }
-
             GUILayout.EndArea();
         }
 
@@ -269,37 +292,37 @@ namespace TomorrowsCrime.UI.Modals
             bool isOfficer = _activeNpc != null && _activeNpc.Profile != null &&
                              _activeNpc.Profile.Role == TomorrowsCrime.Procedural.NPCs.NPCRole.PoliceOfficer;
 
-            GUILayout.Label(isOfficer ? "POLICE BRIEFING & SCENE DATA:" : "INTERROGATION TOPICS:", UITheme.SubHeaderStyle);
-            GUILayout.Space(6f);
+            GUILayout.Label(isOfficer ? "SCENE BRIEFING" : "DIALOGUE", UITheme.SubHeaderStyle);
+            GUILayout.Space(4f);
 
             // 1. Alibi / Crime Briefing Inquiry
-            string btn1 = isOfficer ? "[BRIEFING]  \"Give me the full crime scene status report.\"" : "[ALIBI]  \"Where were you stationed at midnight?\"";
-            if (GUILayout.Button(btn1, UITheme.ButtonStyle, GUILayout.Height(38f)))
+            string btn1 = isOfficer ? "1. Crime Scene Status Report" : "1. Where were you at midnight?";
+            if (GUILayout.Button(btn1, UITheme.ButtonStyle, GUILayout.Height(34f)))
             {
                 if (isOfficer) AskPoliceBriefing();
                 else AskAlibi();
             }
-            GUILayout.Space(6f);
+            GUILayout.Space(4f);
 
             // 2. Responsibilities / Forensic Inquiry
-            string btn2 = isOfficer ? "[FORENSICS]  \"What do the wound and forensic traces tell us?\"" : "[DUTIES]  \"What are your specific duties here tonight?\"";
-            if (GUILayout.Button(btn2, UITheme.ButtonStyle, GUILayout.Height(38f)))
+            string btn2 = isOfficer ? "2. Forensic & Wound Analysis" : "2. What are your duties tonight?";
+            if (GUILayout.Button(btn2, UITheme.ButtonStyle, GUILayout.Height(34f)))
             {
                 if (isOfficer) AskPoliceForensics();
                 else AskResponsibilities();
             }
-            GUILayout.Space(6f);
+            GUILayout.Space(4f);
 
             // 3. Witness Observations / Leads
-            string btn3 = isOfficer ? "[LEADS]  \"What do we know about room access and suspect leads?\"" : "[WITNESS]  \"Did you observe any suspicious activity prior to midnight?\"";
-            if (GUILayout.Button(btn3, UITheme.ButtonStyle, GUILayout.Height(38f)))
+            string btn3 = isOfficer ? "3. Room Access & Suspect Leads" : "3. See anything suspicious?";
+            if (GUILayout.Button(btn3, UITheme.ButtonStyle, GUILayout.Height(34f)))
             {
                 AskObservations();
             }
-            GUILayout.Space(6f);
+            GUILayout.Space(4f);
 
             // 4. Confront with Evidence
-            if (GUILayout.Button("[CONFRONT]  \"I have physical evidence to discuss with you...\"", UITheme.PrimaryButtonStyle, GUILayout.Height(38f)))
+            if (GUILayout.Button("4. Present Evidence...", UITheme.PrimaryButtonStyle, GUILayout.Height(34f)))
             {
                 _isConfrontingEvidence = true;
                 AudioManager.Instance?.PlayPaperRustle();

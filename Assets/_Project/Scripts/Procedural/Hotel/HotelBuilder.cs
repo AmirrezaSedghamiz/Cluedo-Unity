@@ -1926,46 +1926,42 @@ namespace TomorrowsCrime.Procedural.Hotel
                         break;
 
                     case RoomType.Reception:
-                        // Front Reception Desk with solid counter (Grounded flush with floor)
+                        // Grounded Mahogany & Black Marble Front Reception Counter at Z = 8.6m (Staff stands behind at Z = 10.6m)
                         var deskRoot = new GameObject("Reception_Desk_Compound");
                         deskRoot.transform.SetParent(furnitureRoot.transform);
-                        deskRoot.transform.position = new Vector3(0f, y, 9.2f);
-                        deskRoot.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+                        deskRoot.transform.position = new Vector3(0f, y, 8.6f);
 
-                        if (deskObjPrefab != null)
+                        var counterBody = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                        counterBody.name = "Reception_Counter_Body";
+                        counterBody.transform.SetParent(deskRoot.transform, false);
+                        counterBody.transform.localPosition = new Vector3(0f, 0.50f, 0f);
+                        counterBody.transform.localScale = new Vector3(5.2f, 1.00f, 1.10f);
+                        if (counterBody.GetComponent<Renderer>() != null && mahoganyMat != null) counterBody.GetComponent<Renderer>().sharedMaterial = mahoganyMat;
+
+                        var counterTop = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                        counterTop.name = "Reception_Counter_MarbleTop";
+                        counterTop.transform.SetParent(deskRoot.transform, false);
+                        counterTop.transform.localPosition = new Vector3(0f, 1.04f, 0f);
+                        counterTop.transform.localScale = new Vector3(5.4f, 0.08f, 1.25f);
+                        if (counterTop.GetComponent<Renderer>() != null && marbleBlackMat != null) counterTop.GetComponent<Renderer>().sharedMaterial = marbleBlackMat;
+
+                        // Brass trim ribs along front face
+                        for (int r = -5; r <= 5; r++)
                         {
-                            var deskVisual = Object.Instantiate(deskObjPrefab, deskRoot.transform);
-                            deskVisual.name = "Model";
-                            deskVisual.transform.localPosition = Vector3.zero;
-                            deskVisual.transform.localRotation = Quaternion.identity;
-
-                            var mfs = deskVisual.GetComponentsInChildren<MeshFilter>(true);
-                            foreach (var mf in mfs)
-                            {
-                                if (mf.sharedMesh != null)
-                                {
-                                    var mc = mf.gameObject.GetComponent<MeshCollider>();
-                                    if (mc == null) mc = mf.gameObject.AddComponent<MeshCollider>();
-                                    mc.sharedMesh = mf.sharedMesh;
-                                }
-                            }
+                            var rib = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                            rib.name = $"Counter_BrassRib_{r}";
+                            rib.transform.SetParent(deskRoot.transform, false);
+                            rib.transform.localPosition = new Vector3(r * 0.44f, 0.50f, -0.56f);
+                            rib.transform.localScale = new Vector3(0.05f, 0.90f, 0.04f);
+                            if (rib.GetComponent<Renderer>() != null && brassMat != null) rib.GetComponent<Renderer>().sharedMaterial = brassMat;
+                            var rc = rib.GetComponent<Collider>();
+                            if (rc != null) Object.DestroyImmediate(rc);
                         }
 
-                        // Front Counter Solid Box Collider (Staff stands behind at Z > 10.2m)
                         var counterCol = deskRoot.AddComponent<BoxCollider>();
-                        counterCol.center = new Vector3(0f, 0.55f, 0f);
-                        counterCol.size = new Vector3(5.4f, 1.1f, 1.4f);
+                        counterCol.center = new Vector3(0f, 0.54f, 0f);
+                        counterCol.size = new Vector3(5.4f, 1.08f, 1.25f);
                         counterCol.isTrigger = false;
-
-                        // Solid grounded base plinth so counter is firmly seated on marble floor with zero gap
-                        var deskPlinth = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                        deskPlinth.name = "Reception_Counter_Plinth";
-                        deskPlinth.transform.SetParent(deskRoot.transform);
-                        deskPlinth.transform.localPosition = new Vector3(0f, 0.08f, 0f);
-                        deskPlinth.transform.localScale = new Vector3(5.2f, 0.16f, 1.3f);
-                        if (deskPlinth.GetComponent<Renderer>() != null && walnutMat != null) deskPlinth.GetComponent<Renderer>().sharedMaterial = walnutMat;
-                        var dpCol = deskPlinth.GetComponent<Collider>();
-                        if (dpCol != null) Object.DestroyImmediate(dpCol);
 
                         // Rear Key Cubbies & Staff Lockers Unit flush against North back wall at world Z = 13.6m
                         BuildSolidStorageUnit(furnitureRoot.transform, new Vector3(0f, y, 13.6f), new Vector3(4.0f, 2.4f, 0.4f), walnutMat, "Reception_Lockers_Unit");
@@ -1973,6 +1969,17 @@ namespace TomorrowsCrime.Procedural.Hotel
                         // Switchboard console and executive safe against North back wall corners (wide open staff area)
                         BuildSolidStorageUnit(furnitureRoot.transform, new Vector3(-5.2f, y, 13.5f), new Vector3(1.4f, 1.8f, 0.6f), walnutMat, "Reception_Switchboard");
                         BuildSolidStorageUnit(furnitureRoot.transform, new Vector3(5.2f, y, 13.5f), new Vector3(1.2f, 1.4f, 0.8f), marbleBlackMat, "Reception_ExecutiveSafe");
+
+                        // Wall full of World Time-Zone Clocks behind the counter on the North wall
+                        BuildReceptionWorldClockWall(furnitureRoot.transform, new Vector3(0f, y + 3.05f, 13.84f), mahoganyMat, brassMat, whiteMat);
+                        break;
+
+                    case RoomType.UpperLanding:
+                    case RoomType.Floor2Promenade:
+                    case RoomType.Floor3SkyFoyer:
+                        // Grounded Console Table against North walkway wall under hallway tabletop anchors
+                        BuildSolidTable(furnitureRoot.transform, new Vector3(4.0f, y, 2.55f),
+                            new Vector3(1.8f, 0.85f, 0.70f), walnutMat, $"{room.RoomId}_HallConsoleTable");
                         break;
 
                     case RoomType.DiningRoom:
@@ -2108,15 +2115,18 @@ namespace TomorrowsCrime.Procedural.Hotel
                         break;
 
                     case RoomType.Observatory:
-                        // Telescope in center pointing toward sky/north
-                        BuildAstronomicalTelescope(furnitureRoot.transform, new Vector3(1f, y, 8.5f), brassMat, mahoganyMat, "Observatory_Telescope");
-                        // Star chart desk along West wall
-                        BuildSolidTable(furnitureRoot.transform, new Vector3(-2.6f, y, 7.0f), new Vector3(1.8f, 0.85f, 1.0f), walnutMat, "Observatory_StarChartDesk");
-                        BuildDetailedChair(furnitureRoot.transform, new Vector3(-2.6f, y, 7.8f), Quaternion.Euler(0f, 180f, 0f), walnutMat, greenFeltMat, "Observatory_AstronomerChair");
+                        // Brass Refracting Telescope on solid equatorial tripod facing North sky window
+                        BuildAstronomicalTelescope(furnitureRoot.transform, new Vector3(1f, y, 8.2f), brassMat, mahoganyMat, "Observatory_Telescope");
+                        // Star chart desk & astronomer chair along West wall
+                        BuildSolidTable(furnitureRoot.transform, new Vector3(-2.6f, y, 6.8f), new Vector3(1.8f, 0.85f, 1.0f), walnutMat, "Observatory_StarChartDesk");
+                        BuildDetailedChair(furnitureRoot.transform, new Vector3(-2.6f, y, 7.6f), Quaternion.Euler(0f, 180f, 0f), walnutMat, greenFeltMat, "Observatory_AstronomerChair");
+                        // Astronomy bookcase flush against East wall
+                        BuildSolidStorageUnit(furnitureRoot.transform, new Vector3(5.4f, y, 6.8f), new Vector3(0.6f, 2.4f, 2.8f), mahoganyMat, "Observatory_StarArchive");
                         // Armillary globe in NE corner
-                        BuildFloorGlobe(furnitureRoot.transform, new Vector3(4.5f, y, 9.5f), brassMat, "Observatory_ArmillaryGlobe");
-                        // Faux observation skylight windows on North wall
-                        BuildBacklitArchitecturalWindow(furnitureRoot.transform, new Vector3(1.0f, y + 2.2f, 10.9f), Quaternion.Euler(0f, 180f, 0f), new Vector2(3.0f, 2.0f), walnutMat, brassMat, "Observatory_SkyWindow");
+                        BuildFloorGlobe(furnitureRoot.transform, new Vector3(4.2f, y, 9.5f), brassMat, "Observatory_ArmillaryGlobe");
+                        // Panoramic observation skylight windows on North & East walls
+                        BuildBacklitArchitecturalWindow(furnitureRoot.transform, new Vector3(1.0f, y + 2.2f, 10.9f), Quaternion.Euler(0f, 180f, 0f), new Vector2(3.6f, 2.2f), walnutMat, brassMat, "Observatory_SkyWindow_N");
+                        BuildBacklitArchitecturalWindow(furnitureRoot.transform, new Vector3(-3.9f, y + 2.2f, 7.0f), Quaternion.Euler(0f, 90f, 0f), new Vector2(2.6f, 1.8f), walnutMat, brassMat, "Observatory_SkyWindow_W");
                         break;
 
                     case RoomType.Solarium:
@@ -3818,11 +3828,11 @@ namespace TomorrowsCrime.Procedural.Hotel
             var fc = frame.GetComponent<Collider>();
             if (fc != null) Object.DestroyImmediate(fc);
 
-            // 2. Recessed Green Felt Playing Bed
+            // 2. Recessed Green Felt Playing Bed (Raised +0.025m above frame top to eliminate Z-fighting)
             var bed = GameObject.CreatePrimitive(PrimitiveType.Cube);
             bed.name = "GreenFelt_Bed";
             bed.transform.SetParent(tableRoot.transform);
-            bed.transform.localPosition = new Vector3(0f, 0.83f, 0f);
+            bed.transform.localPosition = new Vector3(0f, 0.855f, 0f);
             bed.transform.localScale = new Vector3(2.26f, 0.08f, 4.06f);
             if (bed.GetComponent<Renderer>() != null && feltMat != null) bed.GetComponent<Renderer>().sharedMaterial = feltMat;
             var bc = bed.GetComponent<Collider>();
@@ -4304,6 +4314,48 @@ namespace TomorrowsCrime.Procedural.Hotel
             }
         }
 
+        private static void BuildReceptionWorldClockWall(Transform parent, Vector3 wallPos, Material woodMat, Material brassMat, Material faceMat)
+        {
+            var wallRoot = new GameObject("Reception_WorldClockWall");
+            wallRoot.transform.SetParent(parent, false);
+            wallRoot.transform.position = wallPos;
+
+            // Wide Mahogany Wall Frieze Plaque
+            var frieze = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            frieze.name = "ClockWall_MahoganyFrieze";
+            frieze.transform.SetParent(wallRoot.transform, false);
+            frieze.transform.localPosition = Vector3.zero;
+            frieze.transform.localScale = new Vector3(6.8f, 1.15f, 0.08f);
+            if (frieze.GetComponent<Renderer>() != null && woodMat != null) frieze.GetComponent<Renderer>().sharedMaterial = woodMat;
+            var fc = frieze.GetComponent<Collider>();
+            if (fc != null) Object.DestroyImmediate(fc);
+
+            // 5 Ornate World Time-Zone Hotel Clocks (London, Paris, New York, Cairo, Tokyo)
+            float[] xOffsets = { -2.6f, -1.3f, 0f, 1.3f, 2.6f };
+            for (int i = 0; i < xOffsets.Length; i++)
+            {
+                var bezel = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                bezel.name = $"WorldClock_Bezel_{i}";
+                bezel.transform.SetParent(wallRoot.transform, false);
+                bezel.transform.localPosition = new Vector3(xOffsets[i], 0.05f, -0.06f);
+                bezel.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                bezel.transform.localScale = new Vector3(0.72f, 0.04f, 0.72f);
+                if (bezel.GetComponent<Renderer>() != null && brassMat != null) bezel.GetComponent<Renderer>().sharedMaterial = brassMat;
+                var bc = bezel.GetComponent<Collider>();
+                if (bc != null) Object.DestroyImmediate(bc);
+
+                var dial = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                dial.name = $"WorldClock_Dial_{i}";
+                dial.transform.SetParent(wallRoot.transform, false);
+                dial.transform.localPosition = new Vector3(xOffsets[i], 0.05f, -0.085f);
+                dial.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                dial.transform.localScale = new Vector3(0.60f, 0.02f, 0.60f);
+                if (dial.GetComponent<Renderer>() != null && faceMat != null) dial.GetComponent<Renderer>().sharedMaterial = faceMat;
+                var dc = dial.GetComponent<Collider>();
+                if (dc != null) Object.DestroyImmediate(dc);
+            }
+        }
+
         private static void BuildAstronomicalTelescope(Transform parent, Vector3 localPos, Material brassMat, Material woodMat, string name)
         {
             var scope = new GameObject(name);
@@ -4315,29 +4367,44 @@ namespace TomorrowsCrime.Procedural.Hotel
             col.size = new Vector3(1.4f, 2.2f, 1.4f);
             col.isTrigger = false;
 
-            Vector3[] tripodLegs = {
-                new Vector3(-0.45f, 0.65f, -0.26f),
-                new Vector3(0.45f, 0.65f, -0.26f),
-                new Vector3(0f, 0.65f, 0.52f)
+            Vector3 hubPos = new Vector3(0f, 1.32f, 0f);
+            Vector3[] tripodFeet = {
+                new Vector3(-0.55f, 0f, -0.32f),
+                new Vector3(0.55f, 0f, -0.32f),
+                new Vector3(0f, 0f, 0.64f)
             };
             for (int i = 0; i < 3; i++)
             {
+                Vector3 foot = tripodFeet[i];
+                Vector3 dir = (hubPos - foot);
+                float len = dir.magnitude;
+
                 var leg = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
                 leg.name = $"Tripod_Leg_{i}";
                 leg.transform.SetParent(scope.transform, false);
-                leg.transform.localPosition = tripodLegs[i];
-                leg.transform.localRotation = Quaternion.Euler(tripodLegs[i].z > 0 ? -12f : 12f, 0f, tripodLegs[i].x < 0 ? 12f : (tripodLegs[i].x > 0 ? -12f : 0f));
-                leg.transform.localScale = new Vector3(0.08f, 0.65f, 0.08f);
+                leg.transform.localPosition = (foot + hubPos) * 0.5f;
+                leg.transform.localRotation = Quaternion.FromToRotation(Vector3.up, dir.normalized);
+                leg.transform.localScale = new Vector3(0.065f, len * 0.5f, 0.065f);
                 if (leg.GetComponent<Renderer>() != null && woodMat != null) leg.GetComponent<Renderer>().sharedMaterial = woodMat;
                 var lc = leg.GetComponent<Collider>();
                 if (lc != null) Object.DestroyImmediate(lc);
             }
 
+            // Brass Spreader Ring connecting legs midway
+            var spreader = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            spreader.name = "Tripod_Spreader";
+            spreader.transform.SetParent(scope.transform, false);
+            spreader.transform.localPosition = new Vector3(0f, 0.58f, 0f);
+            spreader.transform.localScale = new Vector3(0.45f, 0.025f, 0.45f);
+            if (spreader.GetComponent<Renderer>() != null && brassMat != null) spreader.GetComponent<Renderer>().sharedMaterial = brassMat;
+            var sc = spreader.GetComponent<Collider>();
+            if (sc != null) Object.DestroyImmediate(sc);
+
             var mount = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             mount.name = "Telescope_Mount";
             mount.transform.SetParent(scope.transform, false);
-            mount.transform.localPosition = new Vector3(0f, 1.35f, 0f);
-            mount.transform.localScale = new Vector3(0.22f, 0.15f, 0.22f);
+            mount.transform.localPosition = hubPos;
+            mount.transform.localScale = new Vector3(0.24f, 0.16f, 0.24f);
             if (mount.GetComponent<Renderer>() != null && brassMat != null) mount.GetComponent<Renderer>().sharedMaterial = brassMat;
             var mc = mount.GetComponent<Collider>();
             if (mc != null) Object.DestroyImmediate(mc);
@@ -4345,8 +4412,8 @@ namespace TomorrowsCrime.Procedural.Hotel
             var barrel = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             barrel.name = "Telescope_Barrel";
             barrel.transform.SetParent(scope.transform, false);
-            barrel.transform.localPosition = new Vector3(0f, 1.65f, 0.25f);
-            barrel.transform.localRotation = Quaternion.Euler(35f, 0f, 0f);
+            barrel.transform.localPosition = new Vector3(0f, 1.62f, 0.15f);
+            barrel.transform.localRotation = Quaternion.Euler(42f, 0f, 0f);
             barrel.transform.localScale = new Vector3(0.18f, 0.95f, 0.18f);
             if (barrel.GetComponent<Renderer>() != null && brassMat != null) barrel.GetComponent<Renderer>().sharedMaterial = brassMat;
             var bc = barrel.GetComponent<Collider>();
