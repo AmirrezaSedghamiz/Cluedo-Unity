@@ -42,10 +42,7 @@ namespace TomorrowsCrime.UI.HUD
 
         public void OnLoopReset()
         {
-            _rewindVignetteTimer = 2.0f;
-            _currentLoopNumber = _simulationManager != null && _simulationManager.Clock != null
-                ? _simulationManager.Clock.LoopCount
-                : 1;
+            // No time-loop rewind vignette in 20-minute single-round mode
         }
 
         private void Update()
@@ -147,11 +144,11 @@ namespace TomorrowsCrime.UI.HUD
 
             // Urgency color styling
             Color timeColor = UITheme.BrassHighlight;
-            if (remaining <= 15f)
+            if (remaining <= 60f)
             {
                 timeColor = (Mathf.Sin(Time.time * 8f) > 0f) ? UITheme.StatusDanger : UITheme.TextIvory;
             }
-            else if (remaining <= 60f)
+            else if (remaining <= 180f)
             {
                 timeColor = UITheme.StatusOrange;
             }
@@ -160,55 +157,48 @@ namespace TomorrowsCrime.UI.HUD
             int remSec = (int)(remaining % 60f);
             string timeStr = $"{remMin:D2}:{remSec:D2}";
 
-            // Dimensions: sleek, low-profile pill
-            float pillWidth = Mathf.Min(480f, Screen.width - 40f);
-            float pillHeight = 34f;
+            // Dimensions: breathable, balanced Art-Deco top bar
+            float pillWidth = Mathf.Min(640f, Screen.width - 48f);
+            float pillHeight = 40f;
             float x = (Screen.width - pillWidth) * 0.5f;
-            float y = 10f;
+            float y = 12f;
             Rect pillRect = new Rect(x, y, pillWidth, pillHeight);
 
-            // Dark semi-transparent obsidian backdrop
-            UITheme.DrawSolidRect(pillRect, new Color(0.06f, 0.08f, 0.12f, 0.90f));
-            UITheme.DrawBorder(pillRect, new Color(UITheme.PolishedBrass.r, UITheme.PolishedBrass.g, UITheme.PolishedBrass.b, 0.65f), 1f);
+            UITheme.DrawShadow(pillRect, 3f, 0.45f);
+            UITheme.DrawSolidRect(pillRect, new Color(0.06f, 0.08f, 0.12f, 0.93f));
+            UITheme.DrawBorder(pillRect, new Color(UITheme.PolishedBrass.r, UITheme.PolishedBrass.g, UITheme.PolishedBrass.b, 0.72f), 1.25f);
 
-            // Left: Loop indicator badge
-            Rect loopRect = new Rect(x + 12f, y + 6f, 85f, 22f);
-            var loopStyle = new GUIStyle(UITheme.BodyStyle)
+            // Left: Case timer label & countdown
+            Rect timerRect = new Rect(x + 16f, y + 6f, 150f, 26f);
+            var timerStyle = new GUIStyle(UITheme.HeaderStyle)
             {
-                fontSize = 11,
+                fontSize = 16,
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleLeft,
-                normal = { textColor = UITheme.StatusAmber }
-            };
-            GUI.Label(loopRect, $"LOOP {loopIndex:D2}", loopStyle);
-
-            // Center: Chronometer countdown
-            Rect timeRect = new Rect(x + (pillWidth - 90f) * 0.5f, y + 4f, 90f, 24f);
-            var timeStyle = new GUIStyle(UITheme.HeaderStyle)
-            {
-                fontSize = 15,
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleCenter,
                 normal = { textColor = timeColor }
             };
-            GUI.Label(timeRect, timeStr, timeStyle);
+            GUI.Label(timerRect, $"⏱ {timeStr}", timerStyle);
 
-            // Right: Location Tag
-            float locWidth = pillWidth - 210f;
-            Rect locRect = new Rect(x + pillWidth - locWidth - 12f, y + 6f, locWidth, 22f);
+            // Vertical divider
+            UITheme.DrawSolidRect(new Rect(x + 150f, y + 9f, 1f, 20f), new Color(UITheme.PolishedBrass.r, UITheme.PolishedBrass.g, UITheme.PolishedBrass.b, 0.35f));
+
+            // Right: Location Tag (wide enough for full room names)
+            float locWidth = pillWidth - 178f;
+            Rect locRect = new Rect(x + 164f, y + 6f, locWidth, 26f);
             var locStyle = new GUIStyle(UITheme.BodyStyle)
             {
-                fontSize = 11,
+                fontSize = 12,
+                fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleRight,
                 normal = { textColor = UITheme.TextIvory }
             };
-            string displayRoom = roomName.Length > 24 ? roomName.Substring(0, 22) + "..." : roomName;
+            string displayRoom = roomName.Length > 38 ? roomName.Substring(0, 35) + "..." : roomName;
             GUI.Label(locRect, $"<color=#{ColorUtility.ToHtmlStringRGB(UITheme.PeacockTeal)}>●</color> {displayRoom.ToUpper()}", locStyle);
 
-            // Bottom edge: 2px loop progress indicator
+            // Bottom edge: 2.5px timer progress indicator
             float barWidth = (pillWidth - 4f) * Mathf.Clamp01(1f - progress);
-            Rect progBarRect = new Rect(x + 2f, y + pillHeight - 2f, barWidth, 2f);
-            Color barColor = remaining <= 15f ? UITheme.StatusDanger : (remaining <= 60f ? UITheme.StatusOrange : UITheme.PolishedBrass);
+            Rect progBarRect = new Rect(x + 2f, y + pillHeight - 2.5f, barWidth, 2.5f);
+            Color barColor = remaining <= 60f ? UITheme.StatusDanger : (remaining <= 180f ? UITheme.StatusOrange : UITheme.PolishedBrass);
             UITheme.DrawSolidRect(progBarRect, barColor);
 
             // Subtle crouch indicator at bottom left if active
@@ -253,10 +243,10 @@ namespace TomorrowsCrime.UI.HUD
             if (toasts.Count == 0) return;
 
             float startX = 20f;
-            float startY = 56f;
-            float toastWidth = 280f;
-            float toastHeight = 36f;
-            float gap = 6f;
+            float startY = 64f;
+            float toastWidth = 350f;
+            float toastHeight = 52f;
+            float gap = 8f;
 
             for (int i = 0; i < toasts.Count && i < 3; i++)
             {
@@ -265,31 +255,40 @@ namespace TomorrowsCrime.UI.HUD
                 Rect toastRect = new Rect(startX, y, toastWidth, toastHeight);
 
                 float alpha = Mathf.Clamp01(toast.TimeRemaining / 0.4f);
-                Color surfaceColor = new Color(UITheme.ObsidianSurface.r, UITheme.ObsidianSurface.g, UITheme.ObsidianSurface.b, 0.92f * alpha);
+                Color surfaceColor = new Color(UITheme.ObsidianSurface.r, UITheme.ObsidianSurface.g, UITheme.ObsidianSurface.b, 0.94f * alpha);
 
+                UITheme.DrawShadow(toastRect, 3f, 0.40f * alpha);
                 UITheme.DrawSolidRect(toastRect, surfaceColor);
-                UITheme.DrawBorder(toastRect, new Color(UITheme.PolishedBrass.r, UITheme.PolishedBrass.g, UITheme.PolishedBrass.b, 0.4f * alpha), 1f);
+                UITheme.DrawBorder(toastRect, new Color(UITheme.PolishedBrass.r, UITheme.PolishedBrass.g, UITheme.PolishedBrass.b, 0.45f * alpha), 1f);
 
                 // Left accent stripe
                 Color accent = new Color(toast.AccentColor.r, toast.AccentColor.g, toast.AccentColor.b, alpha);
-                UITheme.DrawSolidRect(new Rect(startX, y, 3f, toastHeight), accent);
+                UITheme.DrawSolidRect(new Rect(startX, y, 4f, toastHeight), accent);
 
-                // Message text
-                Rect textRect = new Rect(startX + 10f, y + 7f, toastWidth - 16f, 22f);
-                var style = new GUIStyle(UITheme.BodyStyle)
+                // Title
+                var titleStyle = new GUIStyle(UITheme.BodyStyle)
                 {
                     fontSize = 11,
                     fontStyle = FontStyle.Bold,
-                    normal = { textColor = new Color(UITheme.TextIvory.r, UITheme.TextIvory.g, UITheme.TextIvory.b, alpha) }
+                    normal = { textColor = new Color(UITheme.BrassHighlight.r, UITheme.BrassHighlight.g, UITheme.BrassHighlight.b, alpha) }
                 };
-                string displayMsg = $"{toast.Title}: {toast.Message}";
-                if (displayMsg.Length > 38) displayMsg = displayMsg.Substring(0, 36) + "...";
-                GUI.Label(textRect, displayMsg, style);
+                GUI.Label(new Rect(startX + 12f, y + 6f, toastWidth - 20f, 16f), toast.Title.ToUpper(), titleStyle);
+
+                // Body message (wrapped cleanly, no premature truncation)
+                var msgStyle = new GUIStyle(UITheme.BodyStyle)
+                {
+                    fontSize = 11,
+                    wordWrap = true,
+                    normal = { textColor = new Color(UITheme.TextIvory.r, UITheme.TextIvory.g, UITheme.TextIvory.b, alpha * 0.95f) }
+                };
+                string msg = toast.Message ?? "";
+                if (msg.Length > 86) msg = msg.Substring(0, 83) + "...";
+                GUI.Label(new Rect(startX + 12f, y + 22f, toastWidth - 20f, 26f), msg, msgStyle);
             }
         }
 
         /// <summary>
-        /// Understated, elegant case dossier access pill at bottom right.
+        /// Understated, elegant case dossier & controls access pill at bottom right.
         /// </summary>
         private void DrawDossierAccessPill()
         {
@@ -297,14 +296,15 @@ namespace TomorrowsCrime.UI.HUD
                 ? InvestigationKnowledgeService.Instance.EvidenceCount
                 : 0;
 
-            float width = 175f;
-            float height = 28f;
+            float width = 260f;
+            float height = 34f;
             float x = Screen.width - width - 20f;
             float y = Screen.height - height - 16f;
             Rect pillRect = new Rect(x, y, width, height);
 
-            UITheme.DrawSolidRect(pillRect, new Color(UITheme.ObsidianSurface.r, UITheme.ObsidianSurface.g, UITheme.ObsidianSurface.b, 0.88f));
-            UITheme.DrawBorder(pillRect, new Color(UITheme.PolishedBrass.r, UITheme.PolishedBrass.g, UITheme.PolishedBrass.b, 0.5f), 1f);
+            UITheme.DrawShadow(pillRect, 3f, 0.40f);
+            UITheme.DrawSolidRect(pillRect, new Color(UITheme.ObsidianSurface.r, UITheme.ObsidianSurface.g, UITheme.ObsidianSurface.b, 0.92f));
+            UITheme.DrawBorder(pillRect, new Color(UITheme.PolishedBrass.r, UITheme.PolishedBrass.g, UITheme.PolishedBrass.b, 0.6f), 1f);
 
             var pillStyle = new GUIStyle(UITheme.BodyStyle)
             {
@@ -314,7 +314,7 @@ namespace TomorrowsCrime.UI.HUD
                 normal = { textColor = UITheme.TextIvory }
             };
 
-            string text = $"<color=#{ColorUtility.ToHtmlStringRGB(UITheme.BrassHighlight)}>[TAB]</color> Dossier • <color=#{ColorUtility.ToHtmlStringRGB(UITheme.StatusAmber)}>{evidenceCount} Clues</color>";
+            string text = $"<color=#{ColorUtility.ToHtmlStringRGB(UITheme.BrassHighlight)}>[TAB]</color> Dossier ({evidenceCount} Clues)  •  <color=#{ColorUtility.ToHtmlStringRGB(UITheme.BrassHighlight)}>[ESC]</color> Menu";
             GUI.Label(pillRect, text, pillStyle);
         }
     }

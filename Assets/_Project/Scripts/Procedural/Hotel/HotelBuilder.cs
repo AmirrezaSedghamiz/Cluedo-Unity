@@ -2284,18 +2284,20 @@ namespace TomorrowsCrime.Procedural.Hotel
                 BuildSolidStorageUnit(suiteRoot.transform, new Vector3(center.x + size.x * 0.42f, yFloor, center.z - size.z * 0.35f),
                     new Vector3(1.6f, 2.3f, 0.65f), walnutMat, $"{room.RoomId}_Armoire");
 
-                // En-Suite Luxury Bathroom Zone on West
-                Vector3 showerPos = new Vector3(center.x - size.x * 0.35f, yFloor, center.z + size.z * 0.22f);
-                Vector3 vanityPos = new Vector3(center.x - size.x * 0.18f, yFloor, center.z + size.z * 0.22f);
-                Vector3 toiletPos = new Vector3(center.x - size.x * 0.35f, yFloor, center.z - size.z * 0.22f);
-                Vector3 towelPos = new Vector3(center.x - size.x * 0.18f, yFloor, center.z - size.z * 0.22f);
+                // En-Suite Luxury Bathroom Zone anchored flush against North-West walls
+                float wallWest = center.x - size.x * 0.5f + 0.20f;
+                float wallNorth = center.z + size.z * 0.5f - 0.20f;
+                Vector3 showerPos = new Vector3(wallWest + 0.72f, yFloor, wallNorth - 0.72f);
+                Vector3 vanityPos = new Vector3(wallWest + 2.05f, yFloor, wallNorth - 0.28f);
+                Vector3 toiletPos = new Vector3(wallWest + 0.36f, yFloor, wallNorth - 2.15f);
+                Vector3 towelPos = new Vector3(wallWest + 2.95f, yFloor, wallNorth - 0.30f);
 
                 BuildEnSuiteBathroom(suiteRoot.transform, showerPos, vanityPos, toiletPos, towelPos, yFloor, mats, room.RoomId);
             }
             else
             {
                 // Compact Suite Layout (8m x 8m or 10m x 8m): Bed shifted comfortably North-East away from South entrance doorway
-                Vector3 bedCenter = new Vector3(center.x + 2.2f, yFloor, center.z + 0.6f);
+                Vector3 bedCenter = new Vector3(center.x + 2.1f, yFloor, center.z + 0.8f);
 
                 if (layoutType == 1)
                 {
@@ -2306,13 +2308,13 @@ namespace TomorrowsCrime.Procedural.Hotel
                 {
                     // Queen Bed + Dressing Vanity
                     BuildLuxuryFourPosterBed(suiteRoot.transform, bedCenter, yFloor, mahoganyMat, duvetMat, whiteMat, brassMat, $"{room.RoomId}_Bed");
-                    BuildDressingVanityUnit(suiteRoot.transform, new Vector3(center.x + 2.5f, yFloor, center.z + 2.4f), walnutMat, brassMat, marbleIvoryMat, velvetEmeraldMat, $"{room.RoomId}_Vanity");
+                    BuildDressingVanityUnit(suiteRoot.transform, new Vector3(center.x + 2.5f, yFloor, center.z + 2.6f), walnutMat, brassMat, marbleIvoryMat, velvetEmeraldMat, $"{room.RoomId}_Vanity");
                 }
                 else if (layoutType == 3)
                 {
                     // Executive Suite with Desk
                     BuildLuxuryFourPosterBed(suiteRoot.transform, bedCenter, yFloor, mahoganyMat, duvetMat, whiteMat, brassMat, $"{room.RoomId}_Bed");
-                    BuildExecutivePartnerDeskUnit(suiteRoot.transform, new Vector3(center.x + 2.4f, yFloor, center.z + 2.2f), walnutMat, greenFeltMat, brassMat, $"{room.RoomId}_Desk");
+                    BuildExecutivePartnerDeskUnit(suiteRoot.transform, new Vector3(center.x + 2.4f, yFloor, center.z + 2.5f), walnutMat, greenFeltMat, brassMat, $"{room.RoomId}_Desk");
                 }
                 else
                 {
@@ -2320,15 +2322,23 @@ namespace TomorrowsCrime.Procedural.Hotel
                     BuildLuxuryFourPosterBed(suiteRoot.transform, bedCenter, yFloor, mahoganyMat, duvetMat, whiteMat, brassMat, $"{room.RoomId}_Bed");
                 }
 
+                // Grounded Bedside Nightstand & Writing Desk matching room anchors so props never float
+                BuildSolidTable(suiteRoot.transform, new Vector3(center.x + 3.85f, yFloor, center.z + 1.25f),
+                    new Vector3(0.70f, 0.68f, 0.65f), walnutMat, $"{room.RoomId}_Nightstand");
+                BuildSolidTable(suiteRoot.transform, new Vector3(center.x + 3.70f, yFloor, center.z - 1.20f),
+                    new Vector3(0.95f, 0.85f, 1.50f), mahoganyMat, $"{room.RoomId}_WritingDesk");
+
                 // Wardrobe Armoire flush against corner wall
                 BuildSolidStorageUnit(suiteRoot.transform, new Vector3(center.x + 3.8f, yFloor, center.z - 3.2f),
                     new Vector3(1.3f, 2.3f, 0.60f), walnutMat, $"{room.RoomId}_Armoire");
 
-                // En-Suite Bathroom Zone on West
-                Vector3 showerPos = new Vector3(center.x - 2.2f, yFloor, center.z + 2.2f);
-                Vector3 vanityPos = new Vector3(center.x - 0.6f, yFloor, center.z + 2.6f);
-                Vector3 toiletPos = new Vector3(center.x - 2.2f, yFloor, center.z + 0.6f);
-                Vector3 towelPos = new Vector3(center.x - 0.6f, yFloor, center.z + 0.6f);
+                // En-Suite Bathroom Zone anchored flush against North-West corner walls (no floating fixtures)
+                float wallWest = center.x - size.x * 0.5f + 0.20f;
+                float wallNorth = center.z + size.z * 0.5f - 0.20f;
+                Vector3 showerPos = new Vector3(wallWest + 0.72f, yFloor, wallNorth - 0.72f);
+                Vector3 vanityPos = new Vector3(wallWest + 2.05f, yFloor, wallNorth - 0.28f);
+                Vector3 toiletPos = new Vector3(wallWest + 0.36f, yFloor, wallNorth - 2.15f);
+                Vector3 towelPos = new Vector3(wallWest + 2.95f, yFloor, wallNorth - 0.30f);
 
                 BuildEnSuiteBathroom(suiteRoot.transform, showerPos, vanityPos, toiletPos, towelPos, yFloor, mats, room.RoomId);
             }
@@ -2360,145 +2370,207 @@ namespace TomorrowsCrime.Procedural.Hotel
             Material marbleIvoryMat = GetMaterial(mats, "MarbleIvory", new Color(0.92f, 0.90f, 0.85f));
             Material mahoganyMat = GetMaterial(mats, "WoodMahogany", new Color(0.35f, 0.18f, 0.12f));
 
-            // 1. Walk-In Tiled Shower Stall
+            // 1. Walk-In Corner Tiled Shower Stall (Flush against North-West corner walls)
             var showerRoot = new GameObject($"{suiteName}_ShowerStall");
             showerRoot.transform.SetParent(bathRoot.transform);
             showerRoot.transform.position = showerPos;
 
-            // Slate Shower Tray Base
+            // Slate Shower Tray Base with Curb
             var tray = GameObject.CreatePrimitive(PrimitiveType.Cube);
             tray.name = "Shower_TrayBase";
             tray.transform.SetParent(showerRoot.transform);
-            tray.transform.localPosition = new Vector3(0f, 0.08f, 0f);
-            tray.transform.localScale = new Vector3(1.4f, 0.16f, 1.4f);
-            var trayRend = tray.GetComponent<Renderer>();
-            if (trayRend != null) trayRend.sharedMaterial = slateMat;
+            tray.transform.localPosition = new Vector3(0f, 0.06f, 0f);
+            tray.transform.localScale = new Vector3(1.44f, 0.12f, 1.44f);
+            if (tray.GetComponent<Renderer>() != null) tray.GetComponent<Renderer>().sharedMaterial = slateMat;
 
-            // Metallic Chrome Floor Drain
+            // Brass Floor Drain
             var drain = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             drain.name = "Shower_Drain";
             drain.transform.SetParent(showerRoot.transform);
-            drain.transform.localPosition = new Vector3(0f, 0.17f, 0f);
+            drain.transform.localPosition = new Vector3(0f, 0.125f, 0f);
             drain.transform.localScale = new Vector3(0.18f, 0.01f, 0.18f);
-            var dRend = drain.GetComponent<Renderer>();
-            if (dRend != null) dRend.sharedMaterial = brassMat;
+            if (drain.GetComponent<Renderer>() != null) drain.GetComponent<Renderer>().sharedMaterial = brassMat;
 
-            // Glass Shower Screen Enclosure
-            var glassScreen = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            glassScreen.name = "Shower_GlassScreen";
-            glassScreen.transform.SetParent(showerRoot.transform);
-            glassScreen.transform.localPosition = new Vector3(0f, 1.25f, -0.68f);
-            glassScreen.transform.localScale = new Vector3(1.35f, 2.2f, 0.04f);
-            var gRend = glassScreen.GetComponent<Renderer>();
-            if (gRend != null) gRend.sharedMaterial = marbleIvoryMat;
+            // Marble Tiled Back Walls (West & North corner alcove)
+            var tileBackW = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            tileBackW.name = "Shower_TileWall_West";
+            tileBackW.transform.SetParent(showerRoot.transform);
+            tileBackW.transform.localPosition = new Vector3(-0.69f, 1.18f, 0f);
+            tileBackW.transform.localScale = new Vector3(0.06f, 2.20f, 1.44f);
+            if (tileBackW.GetComponent<Renderer>() != null) tileBackW.GetComponent<Renderer>().sharedMaterial = marbleIvoryMat;
 
-            // Brass Shower Riser Pipe
+            var tileBackN = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            tileBackN.name = "Shower_TileWall_North";
+            tileBackN.transform.SetParent(showerRoot.transform);
+            tileBackN.transform.localPosition = new Vector3(0f, 1.18f, 0.69f);
+            tileBackN.transform.localScale = new Vector3(1.44f, 2.20f, 0.06f);
+            if (tileBackN.GetComponent<Renderer>() != null) tileBackN.GetComponent<Renderer>().sharedMaterial = marbleIvoryMat;
+
+            // Brass-Framed East Enclosure Partition (with brass frame & header bar, open walk-in entry on South)
+            var eastPartition = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            eastPartition.name = "Shower_EastPartition";
+            eastPartition.transform.SetParent(showerRoot.transform);
+            eastPartition.transform.localPosition = new Vector3(0.69f, 1.15f, 0.15f);
+            eastPartition.transform.localScale = new Vector3(0.04f, 2.15f, 1.10f);
+            if (eastPartition.GetComponent<Renderer>() != null) eastPartition.GetComponent<Renderer>().sharedMaterial = marbleIvoryMat;
+
+            var brassPost = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            brassPost.name = "Shower_BrassCornerPost";
+            brassPost.transform.SetParent(showerRoot.transform);
+            brassPost.transform.localPosition = new Vector3(0.69f, 1.18f, -0.40f);
+            brassPost.transform.localScale = new Vector3(0.07f, 2.20f, 0.07f);
+            if (brassPost.GetComponent<Renderer>() != null) brassPost.GetComponent<Renderer>().sharedMaterial = brassMat;
+
+            var brassHeader = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            brassHeader.name = "Shower_BrassTopBar";
+            brassHeader.transform.SetParent(showerRoot.transform);
+            brassHeader.transform.localPosition = new Vector3(0f, 2.25f, -0.40f);
+            brassHeader.transform.localScale = new Vector3(1.44f, 0.06f, 0.06f);
+            if (brassHeader.GetComponent<Renderer>() != null) brassHeader.GetComponent<Renderer>().sharedMaterial = brassMat;
+
+            // Wall-Mounted Brass Shower Riser, Mixer Valve & Rain Showerhead (mounted to North tiled wall)
             var riser = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             riser.name = "Shower_RiserPipe";
             riser.transform.SetParent(showerRoot.transform);
-            riser.transform.localPosition = new Vector3(-0.62f, 1.35f, 0f);
-            riser.transform.localScale = new Vector3(0.04f, 1.1f, 0.04f);
-            var rRend = riser.GetComponent<Renderer>();
-            if (rRend != null) rRend.sharedMaterial = brassMat;
+            riser.transform.localPosition = new Vector3(0f, 1.45f, 0.62f);
+            riser.transform.localScale = new Vector3(0.04f, 0.65f, 0.04f);
+            if (riser.GetComponent<Renderer>() != null) riser.GetComponent<Renderer>().sharedMaterial = brassMat;
 
-            // Sunflower Rain Showerhead
+            var arm = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            arm.name = "Shower_OverheadArm";
+            arm.transform.SetParent(showerRoot.transform);
+            arm.transform.localPosition = new Vector3(0f, 2.10f, 0.42f);
+            arm.transform.localScale = new Vector3(0.04f, 0.04f, 0.44f);
+            if (arm.GetComponent<Renderer>() != null) arm.GetComponent<Renderer>().sharedMaterial = brassMat;
+
             var head = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             head.name = "Rain_Showerhead";
             head.transform.SetParent(showerRoot.transform);
-            head.transform.localPosition = new Vector3(-0.35f, 2.25f, 0f);
-            head.transform.localScale = new Vector3(0.32f, 0.03f, 0.32f);
-            var hRend = head.GetComponent<Renderer>();
-            if (hRend != null) hRend.sharedMaterial = brassMat;
+            head.transform.localPosition = new Vector3(0f, 2.04f, 0.22f);
+            head.transform.localScale = new Vector3(0.28f, 0.03f, 0.28f);
+            if (head.GetComponent<Renderer>() != null) head.GetComponent<Renderer>().sharedMaterial = brassMat;
 
             // Solid Shower Box Collider
             var sCol = showerRoot.AddComponent<BoxCollider>();
             sCol.center = new Vector3(0f, 1.1f, 0f);
-            sCol.size = new Vector3(1.4f, 2.2f, 1.4f);
+            sCol.size = new Vector3(1.44f, 2.2f, 1.44f);
             sCol.isTrigger = false;
 
-            // 2. Porcelain Vanity Console Sink & Wall Mirror
+            // 2. Mahogany & Marble Vanity Console Sink & Wall-Mounted Framed Mirror (Flush against North wall)
             var vanityRoot = new GameObject($"{suiteName}_VanityUnit");
             vanityRoot.transform.SetParent(bathRoot.transform);
             vanityRoot.transform.position = vanityPos;
 
-            // Vanity Basin Console
-            var basin = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            basin.name = "Vanity_Basin";
-            basin.transform.SetParent(vanityRoot.transform);
-            basin.transform.localPosition = new Vector3(0f, 0.42f, 0f);
-            basin.transform.localScale = new Vector3(0.85f, 0.85f, 0.55f);
-            var bRend = basin.GetComponent<Renderer>();
-            if (bRend != null) bRend.sharedMaterial = whiteMat;
+            var cabinet = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            cabinet.name = "Vanity_Cabinet";
+            cabinet.transform.SetParent(vanityRoot.transform);
+            cabinet.transform.localPosition = new Vector3(0f, 0.40f, 0f);
+            cabinet.transform.localScale = new Vector3(0.90f, 0.80f, 0.52f);
+            if (cabinet.GetComponent<Renderer>() != null) cabinet.GetComponent<Renderer>().sharedMaterial = mahoganyMat;
 
-            // Brass Faucet Spout
+            var counter = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            counter.name = "Vanity_MarbleCounter";
+            counter.transform.SetParent(vanityRoot.transform);
+            counter.transform.localPosition = new Vector3(0f, 0.83f, 0f);
+            counter.transform.localScale = new Vector3(0.96f, 0.06f, 0.56f);
+            if (counter.GetComponent<Renderer>() != null) counter.GetComponent<Renderer>().sharedMaterial = marbleIvoryMat;
+
             var spout = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             spout.name = "Brass_Faucet";
             spout.transform.SetParent(vanityRoot.transform);
-            spout.transform.localPosition = new Vector3(0f, 0.95f, 0.15f);
-            spout.transform.localScale = new Vector3(0.04f, 0.12f, 0.04f);
-            var spRend = spout.GetComponent<Renderer>();
-            if (spRend != null) spRend.sharedMaterial = brassMat;
+            spout.transform.localPosition = new Vector3(0f, 0.94f, 0.16f);
+            spout.transform.localScale = new Vector3(0.04f, 0.10f, 0.04f);
+            if (spout.GetComponent<Renderer>() != null) spout.GetComponent<Renderer>().sharedMaterial = brassMat;
 
-            // Framed Vanity Wall Mirror
-            var mirror = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            mirror.name = "Vanity_FramedMirror";
-            mirror.transform.SetParent(vanityRoot.transform);
-            mirror.transform.localPosition = new Vector3(0f, 1.80f, 0.25f);
-            mirror.transform.localScale = new Vector3(0.75f, 1.05f, 0.04f);
-            var mRend = mirror.GetComponent<Renderer>();
-            if (mRend != null) mRend.sharedMaterial = marbleIvoryMat;
+            // Framed Mirror mounted flush onto the North wall (no floating!)
+            var mirrorFrame = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            mirrorFrame.name = "Vanity_MirrorFrame";
+            mirrorFrame.transform.SetParent(vanityRoot.transform);
+            mirrorFrame.transform.localPosition = new Vector3(0f, 1.55f, 0.25f);
+            mirrorFrame.transform.localScale = new Vector3(0.82f, 1.05f, 0.04f);
+            if (mirrorFrame.GetComponent<Renderer>() != null) mirrorFrame.GetComponent<Renderer>().sharedMaterial = mahoganyMat;
+
+            var mirrorGlass = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            mirrorGlass.name = "Vanity_MirrorGlass";
+            mirrorGlass.transform.SetParent(mirrorFrame.transform);
+            mirrorGlass.transform.localPosition = new Vector3(0f, 0f, -0.35f);
+            mirrorGlass.transform.localScale = new Vector3(0.88f, 0.90f, 0.5f);
+            if (mirrorGlass.GetComponent<Renderer>() != null) mirrorGlass.GetComponent<Renderer>().sharedMaterial = marbleIvoryMat;
 
             var vCol = vanityRoot.AddComponent<BoxCollider>();
             vCol.center = new Vector3(0f, 0.45f, 0f);
-            vCol.size = new Vector3(0.85f, 0.9f, 0.55f);
+            vCol.size = new Vector3(0.96f, 0.90f, 0.56f);
             vCol.isTrigger = false;
 
-            // 3. Porcelain Toilet (Water Closet)
+            // 3. Porcelain Toilet (Flush against West wall, facing East)
             var toiletRoot = new GameObject($"{suiteName}_PorcelainToilet");
             toiletRoot.transform.SetParent(bathRoot.transform);
             toiletRoot.transform.position = toiletPos;
+            toiletRoot.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
 
             var bowl = GameObject.CreatePrimitive(PrimitiveType.Cube);
             bowl.name = "Toilet_Bowl";
             bowl.transform.SetParent(toiletRoot.transform);
-            bowl.transform.localPosition = new Vector3(0f, 0.22f, 0f);
-            bowl.transform.localScale = new Vector3(0.44f, 0.45f, 0.60f);
-            var boRend = bowl.GetComponent<Renderer>();
-            if (boRend != null) boRend.sharedMaterial = whiteMat;
+            bowl.transform.localPosition = new Vector3(0f, 0.22f, 0.06f);
+            bowl.transform.localScale = new Vector3(0.42f, 0.44f, 0.54f);
+            if (bowl.GetComponent<Renderer>() != null) bowl.GetComponent<Renderer>().sharedMaterial = whiteMat;
 
             var tank = GameObject.CreatePrimitive(PrimitiveType.Cube);
             tank.name = "Toilet_CisternTank";
             tank.transform.SetParent(toiletRoot.transform);
-            tank.transform.localPosition = new Vector3(0f, 0.65f, 0.20f);
-            tank.transform.localScale = new Vector3(0.48f, 0.45f, 0.22f);
-            var tRend = tank.GetComponent<Renderer>();
-            if (tRend != null) tRend.sharedMaterial = whiteMat;
+            tank.transform.localPosition = new Vector3(0f, 0.62f, -0.22f);
+            tank.transform.localScale = new Vector3(0.46f, 0.44f, 0.20f);
+            if (tank.GetComponent<Renderer>() != null) tank.GetComponent<Renderer>().sharedMaterial = whiteMat;
 
             var tCol = toiletRoot.AddComponent<BoxCollider>();
-            tCol.center = new Vector3(0f, 0.45f, 0.05f);
+            tCol.center = new Vector3(0f, 0.45f, 0f);
             tCol.size = new Vector3(0.48f, 0.9f, 0.65f);
             tCol.isTrigger = false;
 
-            // 4. Brass Towel Rail with Folded White Towels
-            var towelRoot = new GameObject($"{suiteName}_TowelRail");
+            // 4. Grounded Freestanding Brass Towel Valet Stand (with solid floor base, zero floating!)
+            var towelRoot = new GameObject($"{suiteName}_TowelValetStand");
             towelRoot.transform.SetParent(bathRoot.transform);
             towelRoot.transform.position = towelPos;
+
+            var standBase = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            standBase.name = "TowelStand_MarbleBase";
+            standBase.transform.SetParent(towelRoot.transform);
+            standBase.transform.localPosition = new Vector3(0f, 0.03f, 0f);
+            standBase.transform.localScale = new Vector3(0.62f, 0.06f, 0.30f);
+            if (standBase.GetComponent<Renderer>() != null) standBase.GetComponent<Renderer>().sharedMaterial = marbleIvoryMat;
+
+            var uprightL = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            uprightL.name = "TowelStand_PostL";
+            uprightL.transform.SetParent(towelRoot.transform);
+            uprightL.transform.localPosition = new Vector3(-0.26f, 0.54f, 0f);
+            uprightL.transform.localScale = new Vector3(0.035f, 0.50f, 0.035f);
+            if (uprightL.GetComponent<Renderer>() != null) uprightL.GetComponent<Renderer>().sharedMaterial = brassMat;
+
+            var uprightR = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            uprightR.name = "TowelStand_PostR";
+            uprightR.transform.SetParent(towelRoot.transform);
+            uprightR.transform.localPosition = new Vector3(0.26f, 0.54f, 0f);
+            uprightR.transform.localScale = new Vector3(0.035f, 0.50f, 0.035f);
+            if (uprightR.GetComponent<Renderer>() != null) uprightR.GetComponent<Renderer>().sharedMaterial = brassMat;
 
             var rail = GameObject.CreatePrimitive(PrimitiveType.Cube);
             rail.name = "Brass_Rail";
             rail.transform.SetParent(towelRoot.transform);
-            rail.transform.localPosition = new Vector3(0f, 1.1f, 0f);
-            rail.transform.localScale = new Vector3(0.75f, 0.04f, 0.08f);
-            var rRend2 = rail.GetComponent<Renderer>();
-            if (rRend2 != null) rRend2.sharedMaterial = brassMat;
+            rail.transform.localPosition = new Vector3(0f, 1.04f, 0f);
+            rail.transform.localScale = new Vector3(0.60f, 0.04f, 0.05f);
+            if (rail.GetComponent<Renderer>() != null) rail.GetComponent<Renderer>().sharedMaterial = brassMat;
 
             var towel = GameObject.CreatePrimitive(PrimitiveType.Cube);
             towel.name = "Folded_PlushTowels";
             towel.transform.SetParent(towelRoot.transform);
-            towel.transform.localPosition = new Vector3(0f, 0.98f, 0f);
-            towel.transform.localScale = new Vector3(0.60f, 0.24f, 0.12f);
-            var toRend = towel.GetComponent<Renderer>();
-            if (toRend != null) toRend.sharedMaterial = whiteMat;
+            towel.transform.localPosition = new Vector3(0f, 0.88f, 0f);
+            towel.transform.localScale = new Vector3(0.46f, 0.30f, 0.10f);
+            if (towel.GetComponent<Renderer>() != null) towel.GetComponent<Renderer>().sharedMaterial = whiteMat;
+
+            var twCol = towelRoot.AddComponent<BoxCollider>();
+            twCol.center = new Vector3(0f, 0.55f, 0f);
+            twCol.size = new Vector3(0.62f, 1.10f, 0.30f);
+            twCol.isTrigger = false;
         }
 
         /// <summary>

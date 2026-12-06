@@ -170,7 +170,11 @@ namespace TomorrowsCrime.Procedural.Mystery
             truth.VictimId = selected.VictimId;
             truth.VictimName = selected.VictimName;
             truth.CrimeSceneRoomId = selected.CrimeSceneRoomId;
+            truth.CrimeSceneBodyPosition = GetCrimeSceneBodyPosition(selected.CrimeSceneRoomId, rng);
             truth.RequiredAccessKeyId = selected.RequiredKeyId;
+            truth.CrimeSummary = selected.ClueDescription;
+            truth.WeaponForensicNote = selected.WeaponClueDescription;
+            truth.MotiveForensicNote = selected.MotiveClueDescription;
             truth.CulpritId = selected.CulpritId;
             truth.CulpritName = selected.CulpritName;
             truth.Motive = selected.Motive;
@@ -243,6 +247,21 @@ namespace TomorrowsCrime.Procedural.Mystery
             }
 
             return truth;
+        }
+
+        public static Vector3 GetCrimeSceneBodyPosition(string roomId, SeededRandom rng)
+        {
+            float jx = rng != null ? rng.NextFloat(-0.35f, 0.35f) : 0f;
+            float jz = rng != null ? rng.NextFloat(-0.35f, 0.35f) : 0f;
+
+            return roomId switch
+            {
+                "room_guest_102" => new Vector3(10.0f + jx, 5.0f, 5.2f + jz),
+                "room_guest_101" => new Vector3(0.0f + jx, 5.0f, 5.2f + jz),
+                "room_staff_office" => new Vector3(19.0f + jx, 0.0f, 3.2f + jz),
+                "room_utility" => new Vector3(19.5f + jx, 0.0f, -3.5f + jz),
+                _ => new Vector3(0.0f + jx, 0.0f, 0.0f + jz)
+            };
         }
     }
 }

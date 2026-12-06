@@ -2,18 +2,20 @@ using System.Collections.Generic;
 using UnityEngine;
 using TomorrowsCrime.Procedural.Core;
 using TomorrowsCrime.Procedural.Hotel;
+using TomorrowsCrime.Procedural.Mystery;
 
 namespace TomorrowsCrime.Procedural.NPCs
 {
     /// <summary>
     /// Procedural NPC population generator for Meridian House.
     /// Creates a 10-person character ecosystem with realistic hotel roles,
-    /// personality profiles, room access permissions, and 5-minute scheduled routines.
+    /// personality profiles, room access permissions, and 20-minute scheduled routines,
+    /// plus 3 Police Officers stationed around the active crime scene.
     /// </summary>
     public static class NPCPopulationGenerator
     {
         public static List<NPCProfile> GenerateRoster(SeededRandom rng, List<RoomDefinition> rooms,
-            string victimId = null, string culpritId = null, string motive = null)
+            string victimId = null, string culpritId = null, string motive = null, MysteryGroundTruth groundTruth = null)
         {
             var roster = new List<NPCProfile>();
 
@@ -137,15 +139,56 @@ namespace TomorrowsCrime.Procedural.NPCs
                 }
             }
 
+            // 3. Crime Scene Police Officers (3 officers patrolling the active crime scene)
+            if (groundTruth != null)
+            {
+                Vector3 bodyPos = groundTruth.CrimeSceneBodyPosition;
+                string sceneRoomId = groundTruth.CrimeSceneRoomId ?? "room_guest_102";
+                string adjCorridor = bodyPos.y >= 4.0f ? "room_upper_corridor" : "room_corridor_ground";
+
+                var vance = new NPCProfile("npc_police_vance", "Inspector Vance", NPCRole.PoliceOfficer, 46, sceneRoomId)
+                {
+                    BaselinePosition = bodyPos + new Vector3(-1.45f, 0f, 0.55f),
+                    BaselineRotation = new Vector3(0f, 120f, 0f),
+                    MaterialKey = "UniformNavy",
+                    Personality = { Sociability = 0.7f, Caution = 0.9f, Curiosity = 0.9f, Honesty = 1.0f },
+                    PermittedRoomIds = { sceneRoomId, adjCorridor, "room_lobby" }
+                };
+                roster.Add(vance);
+
+                var miller = new NPCProfile("npc_police_miller", "Officer Miller", NPCRole.PoliceOfficer, 34, sceneRoomId)
+                {
+                    BaselinePosition = bodyPos + new Vector3(1.45f, 0f, 0.25f),
+                    BaselineRotation = new Vector3(0f, -65f, 0f),
+                    MaterialKey = "UniformNavy",
+                    Personality = { Sociability = 0.6f, Caution = 0.85f, Curiosity = 0.8f, Honesty = 1.0f },
+                    PermittedRoomIds = { sceneRoomId, adjCorridor, "room_lobby" }
+                };
+                roster.Add(miller);
+
+                var hayes = new NPCProfile("npc_police_hayes", "Officer Hayes", NPCRole.PoliceOfficer, 29, sceneRoomId)
+                {
+                    BaselinePosition = bodyPos + new Vector3(-1.05f, 0f, -1.15f),
+                    BaselineRotation = new Vector3(0f, 25f, 0f),
+                    MaterialKey = "UniformNavy",
+                    Personality = { Sociability = 0.8f, Caution = 0.75f, Curiosity = 0.7f, Honesty = 1.0f },
+                    PermittedRoomIds = { sceneRoomId, adjCorridor, "room_lobby" }
+                };
+                roster.Add(hayes);
+            }
+
             return roster;
         }
 
-        public static Dictionary<string, NPCRoutinePlan> GenerateRoutines(List<NPCProfile> roster, SeededRandom rng)
+        public static Dictionary<string, NPCRoutinePlan> GenerateRoutines(List<NPCProfile> roster, SeededRandom rng, MysteryGroundTruth groundTruth = null)
         {
             var plans = new Dictionary<string, NPCRoutinePlan>();
 
             foreach (var npc in roster)
             {
+                // Victim is deceased at the crime scene and does not walk a living routine
+                if (npc.IsVictim) continue;
+
                 var plan = new NPCRoutinePlan(npc.NpcId);
 
                 switch (npc.Role)
@@ -218,6 +261,21 @@ namespace TomorrowsCrime.Procedural.NPCs
                         plan.AddActivity("CorridorStalk", "room_corridor_ground", new Vector3(10.0f, 0f, 2.0f), 80f, 150f, null, "Loitering near manager's office taking shorthand notes.");
                         plan.AddActivity("BarInquiries", "room_bar_lounge", new Vector3(-5.5f, 0f, -9.5f), 150f, 220f, null, "Sipping gin at the Golden Quill bar and questioning patrons.");
                         plan.AddActivity("LobbyWatch", "room_lobby", new Vector3(3.0f, 0f, -2.0f), 220f, 300f, null, "Watching reception desk from fireplace armchair for suspicious exchanges.");
+                        break;
+
+                    case NPCRole.PoliceOfficer:
+                        {
+                            Vector3 bp = groundTruth != null ? groundTruth.CrimeSceneBodyPosition : npc.BaselinePosition;
+                            string sr = groundTruth != null && !string.IsNullOrEmpty(groundTruth.CrimeSceneRoomId) ? groundTruth.CrimeSceneRoomId : npc.AssignedRoomId;
+                            Vector3 p1 = npc.BaselinePosition;
+                            Vector3 p2 = bp + (npc.NpcId.Contains("vance") ? new Vector3(-1.1f, 0f, -1.0f) : npc.NpcId.Contains("miller") ? new Vector3(1.1f, 0f, 0.9f) : new Vector3(0.9f, 0f, -1.2f));
+                            Vector3 p3 = bp + (npc.NpcId.Contains("vance") ? new Vector3(0.2f, 0f, -1.4f) : npc.NpcId.Contains("miller") ? new Vector3(-0.9f, 0f, 1.1f) : new Vector3(-1.3f, 0f, 0.1f));
+
+                            plan.AddActivity("SecurePerimeter", sr, p1, 0f, 300f, null, "Inspecting forensic markers around the victim's body.");
+                            plan.AddActivity("LogEvidence", sr, p2, 300f, 600f, null, "Recording crime scene measurements and photographing traces.");
+                            plan.AddActivity("CheckEntry", sr, p3, 600f, 900f, null, "Examining doorway lock and entry corridor for signs of forced access.");
+                            plan.AddActivity("SecurePerimeter", sr, p1, 900f, 1200f, null, "Maintaining crime scene perimeter and briefing the detective.");
+                        }
                         break;
                 }
 

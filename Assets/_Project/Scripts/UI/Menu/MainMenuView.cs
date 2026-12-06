@@ -61,7 +61,7 @@ namespace TomorrowsCrime.UI.Menu
                 alignment = TextAnchor.MiddleCenter,
                 normal = { textColor = UITheme.PeacockTeal }
             };
-            GUI.Label(subTitleRect, "MERIDIAN HOUSE • A TIME-LOOP MYSTERY", subStyle);
+            GUI.Label(subTitleRect, "MERIDIAN HOUSE • A MURDER MYSTERY", subStyle);
 
             contentY += 28f;
             // Gold separator rule
@@ -75,7 +75,7 @@ namespace TomorrowsCrime.UI.Menu
                 alignment = TextAnchor.MiddleCenter,
                 normal = { textColor = UITheme.TextIvory }
             };
-            GUI.Label(narrativeRect, "Midnight repeats every five minutes. The hotel resets, but your discoveries, deductive connections, and field notes endure.", narrStyle);
+            GUI.Label(narrativeRect, "A homicide has been discovered at Meridian House. Examine the victim's body, question the officers and suspects, and unmask the killer within 20 minutes.", narrStyle);
 
             contentY += 66f;
             // Primary & Secondary Buttons

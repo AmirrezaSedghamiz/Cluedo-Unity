@@ -27,6 +27,7 @@ namespace TomorrowsCrime.UI.Modals
         private string _currentDialogueText = "";
         private string _currentTopicTitle = "INTERROGATION";
         private Vector2 _scrollPos = Vector2.zero;
+        private Vector2 _dialogueScrollPos = Vector2.zero;
         private bool _isConfrontingEvidence = false;
 
         private void OnGUI()
@@ -43,28 +44,29 @@ namespace TomorrowsCrime.UI.Modals
 
             // Dark theatrical backdrop
             Rect fullScreen = new Rect(0, 0, Screen.width, Screen.height);
-            UITheme.DrawSolidRect(fullScreen, new Color(UITheme.MeridianMidnight.r, UITheme.MeridianMidnight.g, UITheme.MeridianMidnight.b, 0.88f));
+            UITheme.DrawSolidRect(fullScreen, new Color(0.03f, 0.05f, 0.08f, 0.88f));
 
-            float modalWidth = Mathf.Min(820f, Screen.width - 40f);
-            float modalHeight = Mathf.Min(560f, Screen.height - 40f);
+            float modalWidth = Mathf.Min(920f, Screen.width - 48f);
+            float modalHeight = Mathf.Min(600f, Screen.height - 48f);
             float x = (Screen.width - modalWidth) * 0.5f;
             float y = (Screen.height - modalHeight) * 0.5f;
 
             Rect modalRect = new Rect(x, y, modalWidth, modalHeight);
+            UITheme.DrawShadow(modalRect, 8f, 0.6f);
             UITheme.DrawSolidRect(modalRect, UITheme.ObsidianSurface);
-            UITheme.DrawOrnateFrame(modalRect, UITheme.PolishedBrass, UITheme.BrassHighlight, 2.5f);
+            UITheme.DrawOrnateFrame(modalRect, UITheme.PolishedBrass, UITheme.BrassHighlight, 2f);
 
             // Modal Header
             DrawModalHeader(x, y, modalWidth);
 
             // Main Content: Left Portrait/Profile Column, Right Interrogation Dialogue Column
-            float contentY = y + 75f;
-            float contentHeight = modalHeight - 90f;
-            float leftColWidth = 260f;
-            float rightColWidth = modalWidth - leftColWidth - 36f;
+            float contentY = y + 76f;
+            float contentHeight = modalHeight - 94f;
+            float leftColWidth = 265f;
+            float rightColWidth = modalWidth - leftColWidth - 44f;
 
-            Rect leftRect = new Rect(x + 16f, contentY, leftColWidth, contentHeight);
-            Rect rightRect = new Rect(x + leftColWidth + 24f, contentY, rightColWidth, contentHeight);
+            Rect leftRect = new Rect(x + 18f, contentY, leftColWidth, contentHeight);
+            Rect rightRect = new Rect(x + leftColWidth + 28f, contentY, rightColWidth, contentHeight);
 
             DrawSuspectProfileColumn(leftRect);
             DrawInterrogationColumn(rightRect);
@@ -72,14 +74,17 @@ namespace TomorrowsCrime.UI.Modals
 
         private void DrawModalHeader(float x, float y, float width)
         {
-            Rect headerRect = new Rect(x + 16f, y + 14f, width - 32f, 48f);
+            Rect headerRect = new Rect(x + 18f, y + 14f, width - 36f, 46f);
             GUILayout.BeginArea(headerRect);
             GUILayout.BeginHorizontal();
 
-            GUILayout.Label("PERSON OF INTEREST • WITNESS STATEMENT", UITheme.HeaderStyle);
+            bool isOfficer = _activeNpc != null && _activeNpc.Profile != null &&
+                             _activeNpc.Profile.Role == TomorrowsCrime.Procedural.NPCs.NPCRole.PoliceOfficer;
+            string headerLabel = isOfficer ? "CRIME SCENE OFFICER • POLICE BRIEFING" : "PERSON OF INTEREST • INTERROGATION";
+            GUILayout.Label(headerLabel, UITheme.HeaderStyle);
             GUILayout.FlexibleSpace();
 
-            if (GUILayout.Button("Step Away [Esc]", UITheme.ButtonStyle, GUILayout.Width(130f), GUILayout.Height(30f)))
+            if (GUILayout.Button("Step Away  [Esc]", UITheme.ButtonStyle, GUILayout.Width(145f), GUILayout.Height(32f)))
             {
                 UIManager.Instance.CloseModal();
             }
@@ -87,63 +92,73 @@ namespace TomorrowsCrime.UI.Modals
             GUILayout.EndHorizontal();
             GUILayout.EndArea();
 
-            // Divider rule
-            UITheme.DrawSolidRect(new Rect(x + 16f, y + 64f, width - 32f, 1.5f), UITheme.PolishedBrass);
+            // Subtle divider rule
+            UITheme.DrawSolidRect(new Rect(x + 18f, y + 64f, width - 36f, 1f), new Color(UITheme.PolishedBrass.r, UITheme.PolishedBrass.g, UITheme.PolishedBrass.b, 0.55f));
         }
 
         private void DrawSuspectProfileColumn(Rect rect)
         {
             UITheme.DrawSolidRect(rect, UITheme.MeridianMidnight);
-            UITheme.DrawOrnateFrame(rect, UITheme.PolishedBrass, UITheme.BrassDark, 1.5f);
+            UITheme.DrawBorder(rect, new Color(UITheme.PolishedBrass.r, UITheme.PolishedBrass.g, UITheme.PolishedBrass.b, 0.45f), 1f);
 
-            GUILayout.BeginArea(new Rect(rect.x + 14f, rect.y + 14f, rect.width - 28f, rect.height - 28f));
+            GUILayout.BeginArea(new Rect(rect.x + 16f, rect.y + 16f, rect.width - 32f, rect.height - 32f));
 
             // Wax Seal Stamp
             float sealSize = 56f;
-            Rect sealRect = new Rect((rect.width - 28f - sealSize) * 0.5f, 0f, sealSize, sealSize);
+            Rect sealRect = new Rect((rect.width - 32f - sealSize) * 0.5f, 4f, sealSize, sealSize);
             UITheme.DrawWaxSeal(sealRect);
-            GUILayout.Space(62f);
+            GUILayout.Space(70f);
 
-            // Suspect Name & Role
+            // Suspect Name & Friendly Role
             var nameStyle = new GUIStyle(UITheme.SubHeaderStyle)
             {
                 alignment = TextAnchor.MiddleCenter,
-                fontSize = 14,
+                fontSize = 16,
                 fontStyle = FontStyle.Bold,
                 normal = { textColor = UITheme.BrassHighlight }
             };
-            GUILayout.Label(_activeNpc.CharacterDisplayName.ToUpper(), nameStyle);
+            GUILayout.Label(_activeNpc.CharacterDisplayName, nameStyle);
+
+            string friendlyRole = _activeNpc.Profile != null && _activeNpc.Profile.Role == TomorrowsCrime.Procedural.NPCs.NPCRole.PoliceOfficer
+                ? "Metropolitan Police"
+                : _activeNpc.CharacterRole;
 
             var roleStyle = new GUIStyle(UITheme.BodyMutedStyle)
             {
                 alignment = TextAnchor.MiddleCenter,
-                fontSize = 11,
+                fontSize = 12,
                 normal = { textColor = UITheme.PeacockTeal }
             };
-            GUILayout.Label(_activeNpc.CharacterRole.ToString().ToUpper(), roleStyle);
+            GUILayout.Label(friendlyRole, roleStyle);
 
-            GUILayout.Space(8f);
+            GUILayout.Space(12f);
+            UITheme.DrawSolidRect(GUILayoutUtility.GetRect(rect.width - 32f, 1f), new Color(UITheme.PolishedBrass.r, UITheme.PolishedBrass.g, UITheme.PolishedBrass.b, 0.25f));
+            GUILayout.Space(12f);
 
             // Profile Attributes
-            var bodyStyle = new GUIStyle(UITheme.BodyStyle) { fontSize = 11 };
+            var bodyStyle = new GUIStyle(UITheme.BodyStyle) { fontSize = 12, richText = true };
             if (_activeNpc.Profile != null)
             {
                 var p = _activeNpc.Profile;
-                GUILayout.Label($"<b>Age:</b> {p.Age}", bodyStyle);
-                GUILayout.Label($"<b>Quarters:</b> {p.AssignedRoomId ?? "Reception"}", bodyStyle);
-                GUILayout.Label($"<b>Demeanor:</b> {(p.Personality.Honesty < 0.4f ? "Guarded" : "Composed")}", bodyStyle);
-                GUILayout.Label($"<b>Vigilance:</b> {(p.Personality.Caution > 0.6f ? "Alert" : "Routine")}", bodyStyle);
+                GUILayout.Label($"<color=#A6AEB8>Age:</color>  {p.Age}", bodyStyle);
+                GUILayout.Space(4f);
+                GUILayout.Label($"<color=#A6AEB8>Station:</color>  {p.AssignedRoomId ?? "Reception"}", bodyStyle);
+                GUILayout.Space(4f);
+                GUILayout.Label($"<color=#A6AEB8>Demeanor:</color>  {(p.Personality.Honesty < 0.4f ? "Guarded" : "Composed")}", bodyStyle);
+                GUILayout.Space(4f);
+                GUILayout.Label($"<color=#A6AEB8>Vigilance:</color>  {(p.Personality.Caution > 0.6f ? "Alert" : "Routine")}", bodyStyle);
             }
             else
             {
-                GUILayout.Label("<b>Post:</b> Front Desk", bodyStyle);
-                GUILayout.Label("<b>Demeanor:</b> Formal, disciplined.", bodyStyle);
+                GUILayout.Label("<color=#A6AEB8>Post:</color>  Front Desk", bodyStyle);
+                GUILayout.Space(4f);
+                GUILayout.Label("<color=#A6AEB8>Demeanor:</color>  Formal, disciplined", bodyStyle);
             }
 
             GUILayout.FlexibleSpace();
 
             // Direct Accuse Shortcut Button
-            if (UITheme.DrawLuxeButton(new Rect(0, rect.height - 76f, rect.width - 28f, 38f), "ACCUSE SUSPECT", isPrimary: false))
+            if (UITheme.DrawLuxeButton(new Rect(0, rect.height - 76f, rect.width - 32f, 40f), "MAKE ACCUSATION", isPrimary: false))
             {
                 TriggerAccusationScreen();
             }
@@ -154,35 +169,43 @@ namespace TomorrowsCrime.UI.Modals
         private void DrawInterrogationColumn(Rect rect)
         {
             UITheme.DrawSolidRect(rect, UITheme.MeridianMidnight);
-            UITheme.DrawOrnateFrame(rect, UITheme.PolishedBrass, UITheme.BrassDark, 1.5f);
+            UITheme.DrawBorder(rect, new Color(UITheme.PolishedBrass.r, UITheme.PolishedBrass.g, UITheme.PolishedBrass.b, 0.45f), 1f);
 
-            GUILayout.BeginArea(new Rect(rect.x + 16f, rect.y + 14f, rect.width - 32f, rect.height - 28f));
+            GUILayout.BeginArea(new Rect(rect.x + 18f, rect.y + 16f, rect.width - 36f, rect.height - 32f));
 
-            // Speech Bubble / Dialogue Output Box
-            float dialogueBoxHeight = 160f;
-            Rect dialogueBoxRect = new Rect(0, 0, rect.width - 32f, dialogueBoxHeight);
+            // Scrollable Speech Card
+            float dialogueBoxHeight = 205f;
+            Rect dialogueBoxRect = new Rect(0, 0, rect.width - 36f, dialogueBoxHeight);
             UITheme.DrawSolidRect(dialogueBoxRect, UITheme.ObsidianSurface);
-            UITheme.DrawOrnateFrame(dialogueBoxRect, UITheme.PolishedBrass, UITheme.BrassHighlight, 1.5f);
+            UITheme.DrawBorder(dialogueBoxRect, new Color(UITheme.PolishedBrass.r, UITheme.PolishedBrass.g, UITheme.PolishedBrass.b, 0.55f), 1f);
+            UITheme.DrawSolidRect(new Rect(0, 0, 4f, dialogueBoxHeight), UITheme.PolishedBrass);
 
-            GUILayout.BeginArea(new Rect(dialogueBoxRect.x + 14f, dialogueBoxRect.y + 10f, dialogueBoxRect.width - 28f, dialogueBoxRect.height - 20f));
-            GUILayout.Label($"<color=#{ColorUtility.ToHtmlStringRGB(UITheme.BrassHighlight)}>[{_currentTopicTitle.ToUpper()}]</color>", UITheme.HeaderStyle);
-            GUILayout.Space(4f);
+            GUILayout.BeginArea(new Rect(dialogueBoxRect.x + 16f, dialogueBoxRect.y + 12f, dialogueBoxRect.width - 28f, dialogueBoxRect.height - 24f));
+            var topicStyle = new GUIStyle(UITheme.SubHeaderStyle)
+            {
+                fontSize = 12,
+                fontStyle = FontStyle.Bold,
+                normal = { textColor = UITheme.BrassHighlight }
+            };
+            GUILayout.Label(_currentTopicTitle.ToUpper(), topicStyle);
+            GUILayout.Space(6f);
 
             string quote = string.IsNullOrEmpty(_currentDialogueText)
                 ? GetDefaultGreeting()
                 : _currentDialogueText;
 
+            _dialogueScrollPos = GUILayout.BeginScrollView(_dialogueScrollPos);
             var quoteStyle = new GUIStyle(UITheme.BodyStyle)
             {
-                fontSize = 12,
-                fontStyle = FontStyle.Italic,
+                fontSize = 13,
                 wordWrap = true,
                 normal = { textColor = UITheme.TextIvory }
             };
             GUILayout.Label($"\"{quote}\"", quoteStyle);
+            GUILayout.EndScrollView();
             GUILayout.EndArea();
 
-            GUILayout.Space(dialogueBoxHeight + 12f);
+            GUILayout.Space(dialogueBoxHeight + 16f);
 
             // Inquiries List or Evidence Confrontation
             if (_isConfrontingEvidence)
@@ -230,6 +253,12 @@ namespace TomorrowsCrime.UI.Modals
                     return "Good evening, Inspector. If someone requires immediate resuscitation or medical attention, take me to them at once. Otherwise, I am attempting to finish my toxicology papers.";
                 case "npc_journalist_monroe":
                     return "Well, well. If it isn't the law. Look, Detective, you give me the scoop on what's going down, and I'll give you the real dirt on this gilded snake pit. Deal?";
+                case "npc_police_vance":
+                    return "Detective, glad you made it. We've cordoned off the body and kept the hotel staff inside the building. Ask me for the crime briefing, forensics, or suspect leads.";
+                case "npc_police_miller":
+                    return "Detective! I've been dusting the perimeter and cataloging trace residue around the victim. I have the forensic weapon profile ready whenever you want to hear it.";
+                case "npc_police_hayes":
+                    return "Evening, Detective. I secured the doorway and interviewed the nearest witnesses on the floor. Ask me about room access, the key trail, or suspicious movements.";
                 default:
                     return $"Good evening, Inspector. I am {name}. How may I assist your investigation tonight?";
             }
@@ -237,32 +266,40 @@ namespace TomorrowsCrime.UI.Modals
 
         private void DrawInquiryOptions()
         {
-            GUILayout.Label("INTERROGATION TOPICS:", UITheme.SubHeaderStyle);
+            bool isOfficer = _activeNpc != null && _activeNpc.Profile != null &&
+                             _activeNpc.Profile.Role == TomorrowsCrime.Procedural.NPCs.NPCRole.PoliceOfficer;
+
+            GUILayout.Label(isOfficer ? "POLICE BRIEFING & SCENE DATA:" : "INTERROGATION TOPICS:", UITheme.SubHeaderStyle);
             GUILayout.Space(6f);
 
-            // 1. Alibi Inquiry
-            if (GUILayout.Button("[ALIBI]  \"Where were you stationed at midnight?\"", UITheme.ButtonStyle, GUILayout.Height(32f)))
+            // 1. Alibi / Crime Briefing Inquiry
+            string btn1 = isOfficer ? "[BRIEFING]  \"Give me the full crime scene status report.\"" : "[ALIBI]  \"Where were you stationed at midnight?\"";
+            if (GUILayout.Button(btn1, UITheme.ButtonStyle, GUILayout.Height(38f)))
             {
-                AskAlibi();
+                if (isOfficer) AskPoliceBriefing();
+                else AskAlibi();
             }
-            GUILayout.Space(4f);
+            GUILayout.Space(6f);
 
-            // 2. Responsibilities / Motive Inquiry
-            if (GUILayout.Button("[DUTIES]  \"What are your specific duties here tonight?\"", UITheme.ButtonStyle, GUILayout.Height(32f)))
+            // 2. Responsibilities / Forensic Inquiry
+            string btn2 = isOfficer ? "[FORENSICS]  \"What do the wound and forensic traces tell us?\"" : "[DUTIES]  \"What are your specific duties here tonight?\"";
+            if (GUILayout.Button(btn2, UITheme.ButtonStyle, GUILayout.Height(38f)))
             {
-                AskResponsibilities();
+                if (isOfficer) AskPoliceForensics();
+                else AskResponsibilities();
             }
-            GUILayout.Space(4f);
+            GUILayout.Space(6f);
 
-            // 3. Witness Observations
-            if (GUILayout.Button("[WITNESS]  \"Did you observe any suspicious activity prior to midnight?\"", UITheme.ButtonStyle, GUILayout.Height(32f)))
+            // 3. Witness Observations / Leads
+            string btn3 = isOfficer ? "[LEADS]  \"What do we know about room access and suspect leads?\"" : "[WITNESS]  \"Did you observe any suspicious activity prior to midnight?\"";
+            if (GUILayout.Button(btn3, UITheme.ButtonStyle, GUILayout.Height(38f)))
             {
                 AskObservations();
             }
-            GUILayout.Space(4f);
+            GUILayout.Space(6f);
 
             // 4. Confront with Evidence
-            if (GUILayout.Button("[CONFRONT]  \"I have physical evidence to discuss with you...\"", UITheme.PrimaryButtonStyle, GUILayout.Height(32f)))
+            if (GUILayout.Button("[CONFRONT]  \"I have physical evidence to discuss with you...\"", UITheme.PrimaryButtonStyle, GUILayout.Height(38f)))
             {
                 _isConfrontingEvidence = true;
                 AudioManager.Instance?.PlayPaperRustle();
@@ -451,6 +488,61 @@ namespace TomorrowsCrime.UI.Modals
             }
         }
 
+        private void AskPoliceBriefing()
+        {
+            _currentTopicTitle = "POLICE CRIME SCENE BRIEFING";
+            AudioManager.Instance?.PlayPaperRustle();
+
+            var gt = CaseAccusationService.Instance != null ? CaseAccusationService.Instance.CurrentGroundTruth : null;
+            string name = _activeNpc != null ? _activeNpc.CharacterDisplayName : "Inspector Vance";
+            if (gt == null)
+            {
+                _currentDialogueText = "We have secured the crime scene perimeter. Examine the body and question all hotel guests and staff.";
+                return;
+            }
+
+            int min = (int)(gt.MurderTimestamp / 60f);
+            int sec = (int)(gt.MurderTimestamp % 60f);
+            _currentDialogueText =
+                $"Case: '{gt.CaseTitle}'. Victim {gt.VictimName} was killed here in {gt.CrimeSceneRoomId} around {min:D2}:{sec:D2} into the evening.\n\n" +
+                $"Scene Summary: {gt.CrimeSummary}\n\n" +
+                $"You have 20 minutes before the suspects scatter and the trail goes cold. Examine the body, gather the murder weapon and motive document, and submit your accusation via [TAB].";
+
+            InvestigationKnowledgeService.Instance?.RecordObservation(
+                $"obs_police_briefing_{name.Replace(" ", "_")}",
+                $"POLICE BRIEFING ({name}): Victim {gt.VictimName} murdered in {gt.CrimeSceneRoomId} via {gt.Method}.",
+                1,
+                SimulationManager.Instance != null && SimulationManager.Instance.Clock != null ? SimulationManager.Instance.Clock.ElapsedSeconds : 0f,
+                null, null, ObservationMethod.WitnessedEvent, name, "Police Briefing");
+        }
+
+        private void AskPoliceForensics()
+        {
+            _currentTopicTitle = "FORENSIC SCENE ANALYSIS";
+            AudioManager.Instance?.PlayPaperRustle();
+
+            var gt = CaseAccusationService.Instance != null ? CaseAccusationService.Instance.CurrentGroundTruth : null;
+            string name = _activeNpc != null ? _activeNpc.CharacterDisplayName : "Officer Miller";
+            if (gt == null)
+            {
+                _currentDialogueText = "Forensic team is still processing trace evidence around the body.";
+                return;
+            }
+
+            _currentDialogueText =
+                $"Method of Murder: {gt.Method}.\n" +
+                $"Scene Observation: {gt.CrimeSummary}\n" +
+                $"Weapon Trail: {gt.WeaponForensicNote}\n\n" +
+                $"Check the suspect's work station or quarters—the killer likely stashed or returned the weapon ({gt.MurderWeaponObjectId}) nearby.";
+
+            InvestigationKnowledgeService.Instance?.RecordObservation(
+                $"obs_police_forensics_{name.Replace(" ", "_")}",
+                $"FORENSICS ({name}): {gt.Method} — {gt.WeaponForensicNote}",
+                1,
+                SimulationManager.Instance != null && SimulationManager.Instance.Clock != null ? SimulationManager.Instance.Clock.ElapsedSeconds : 0f,
+                null, null, ObservationMethod.WitnessedEvent, name, "Forensic Analysis");
+        }
+
         private void AskObservations()
         {
             _currentTopicTitle = "WITNESS TESTIMONY";
@@ -508,6 +600,17 @@ namespace TomorrowsCrime.UI.Modals
                     return "From a clinical perspective, several guests exhibited acute sympathetic nervous arousal tonight. Manager Adler's pupils were dilated and his carotid pulse was visibly elevated. Furthermore, I detected a faint odor of cyanide near the east corridor.";
                 case "npc_journalist_monroe":
                     return "Get your pencil out, Detective: Chef Marcel was in a shouting match with Adler near the scullery about withheld salaries. And at 02:15, someone slipped through the service door without turning on lights!";
+                case "npc_police_vance":
+                case "npc_police_miller":
+                case "npc_police_hayes":
+                    {
+                        var gt = CaseAccusationService.Instance != null ? CaseAccusationService.Instance.CurrentGroundTruth : null;
+                        if (gt != null)
+                        {
+                            return $"Doorway forensics show '{gt.RequiredAccessKeyId}' was used to unlock {gt.CrimeSceneRoomId}. Also, look for motive evidence at the scene: {gt.MotiveForensicNote} (Check the Grand Lobby for the spare keycard.)";
+                        }
+                        return "Doorway forensics indicate the killer used a hotel keycard to enter quietly without forcing the lock.";
+                    }
                 default:
                     return "I observed hurried footsteps in the corridors shortly before midnight, and someone lingered in the shadows near the service stairs.";
             }

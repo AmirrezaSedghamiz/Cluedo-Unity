@@ -132,8 +132,11 @@ namespace TomorrowsCrime.Debugging
 
             InitStyles();
 
-            // 1. Draw Center Interaction Prompt
-            DrawInteractionPrompt();
+            // 1. Draw Center Interaction Prompt (only when GameHUDView is absent to prevent overlapping prompts)
+            if (FindAnyObjectByType<TomorrowsCrime.UI.HUD.GameHUDView>() == null)
+            {
+                DrawInteractionPrompt();
+            }
 
             if (!showUI) return;
 
@@ -148,12 +151,11 @@ namespace TomorrowsCrime.Debugging
 
             if (clock != null)
             {
-                int loop = clock.LoopCount;
                 string elapsed = clock.GetFormattedTime();
                 string remaining = clock.GetFormattedRemainingTime();
                 float progress = clock.NormalizedProgress * 100f;
 
-                GUILayout.Label($"LOOP #{loop}  —  {elapsed} / 05:00", _timeStyle);
+                GUILayout.Label($"CASE TIMER  —  {elapsed} / 20:00", _timeStyle);
                 GUILayout.Label($"Remaining: {remaining}  |  {progress:F0}% Elapsed", _labelStyle);
                 GUILayout.Space(4);
 
@@ -163,9 +165,9 @@ namespace TomorrowsCrime.Debugging
                     clock.TogglePause();
                 }
 
-                if (GUILayout.Button("↺ RESET LOOP [R]", GUILayout.Height(24)))
+                if (GUILayout.Button("↺ RESET TIMER", GUILayout.Height(24)))
                 {
-                    mgr.ForceResetLoop();
+                    mgr.ResetSimulation();
                 }
                 GUILayout.EndHorizontal();
 

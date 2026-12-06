@@ -71,7 +71,7 @@ namespace TomorrowsCrime.UI.Modals
                 fontSize = 12,
                 normal = { textColor = _lastResult.IsCorrect ? UITheme.PeacockTeal : UITheme.StatusAmber }
             };
-            GUILayout.Label(_lastResult.IsCorrect ? $"DETECTIVE EVALUATION: {_lastResult.SleuthRank.ToUpper()}" : "TIME LOOP COLLAPSE IMMINENT", subStyle);
+            GUILayout.Label(_lastResult.IsCorrect ? $"DETECTIVE EVALUATION: {_lastResult.SleuthRank.ToUpper()}" : "CASE REMAINS OPEN", subStyle);
 
             GUILayout.Space(12f);
             UITheme.DrawSolidRect(GUILayoutUtility.GetRect(modalWidth - 48f, 1.5f), framePrimary);
@@ -95,8 +95,7 @@ namespace TomorrowsCrime.UI.Modals
             {
                 GUILayout.BeginVertical(UITheme.CardStyle);
                 GUILayout.BeginHorizontal();
-                GUILayout.Label($"<b>Loops Required:</b> {_lastResult.LoopsElapsed}", UITheme.BodyStyle);
-                GUILayout.Label($"<b>Sim Clock:</b> {(int)(_lastResult.SimSeconds / 60f):D2}:{(int)(_lastResult.SimSeconds % 60f):D2}", UITheme.BodyStyle);
+                GUILayout.Label($"<b>Time Elapsed:</b> {(int)(_lastResult.SimSeconds / 60f):D2}:{(int)(_lastResult.SimSeconds % 60f):D2}", UITheme.BodyStyle);
                 GUILayout.Label($"<b>Evidence Discovered:</b> {_lastResult.EvidenceDiscoveredCount}", UITheme.BodyStyle);
                 GUILayout.EndHorizontal();
                 GUILayout.EndVertical();
@@ -120,9 +119,20 @@ namespace TomorrowsCrime.UI.Modals
             }
             else
             {
-                if (UITheme.DrawLuxeButton(GUILayoutUtility.GetRect(modalWidth - 48f, 44f), "REWIND TIME LOOP TO 00:00 [CONTINUE]", isPrimary: true))
+                bool isTimeExpired = _lastResult.Title != null && _lastResult.Title.Contains("TIME EXPIRED");
+                if (isTimeExpired)
                 {
-                    DismissAndResetLoop();
+                    if (UITheme.DrawLuxeButton(GUILayoutUtility.GetRect(modalWidth - 48f, 44f), "START NEW INVESTIGATION", isPrimary: true))
+                    {
+                        StartNextInvestigation();
+                    }
+                }
+                else
+                {
+                    if (UITheme.DrawLuxeButton(GUILayoutUtility.GetRect(modalWidth - 48f, 44f), "RESUME INVESTIGATION", isPrimary: true))
+                    {
+                        DismissModalOnly();
+                    }
                 }
             }
             GUILayout.EndHorizontal();
@@ -156,10 +166,9 @@ namespace TomorrowsCrime.UI.Modals
             UIManager.Instance?.SetState(UIState.MainMenu);
         }
 
-        private void DismissAndResetLoop()
+        private void DismissModalOnly()
         {
             UIManager.Instance?.CloseModal();
-            SimulationManager.Instance?.ResetSimulation();
             UIManager.Instance?.SetState(UIState.InGameHUD);
         }
     }

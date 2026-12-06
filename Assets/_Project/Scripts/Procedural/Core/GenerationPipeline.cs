@@ -70,17 +70,18 @@ namespace TomorrowsCrime.Procedural.Core
                 }
             }
 
-            // Step 4: Generate NPC Population
+            // Step 4: Generate NPC Population (including 3 Police Officers at Crime Scene)
             result.Roster = NPCPopulationGenerator.GenerateRoster(
                 seed.NPCStream,
                 result.Rooms,
                 result.GroundTruth.VictimId,
                 result.GroundTruth.CulpritId,
-                result.GroundTruth.Motive
+                result.GroundTruth.Motive,
+                result.GroundTruth
             );
 
             // Step 5: Generate NPC Routines
-            result.Routines = NPCPopulationGenerator.GenerateRoutines(result.Roster, seed.NPCStream);
+            result.Routines = NPCPopulationGenerator.GenerateRoutines(result.Roster, seed.NPCStream, result.GroundTruth);
 
             return result;
         }
@@ -108,15 +109,21 @@ namespace TomorrowsCrime.Procedural.Core
             RoomObjectPlacer.PopulateRooms(worldRoot.transform, investigation.Rooms, investigation.Seed.ObjectStream,
                 mats, investigation.GroundTruth.MandatoryObjectPlacements);
 
-            // 3. Populate Hotel with Living NPC Roster
+            // 3. Populate Hotel with Living NPC Roster & Police Officers
             NPCs.NPCWorldSpawner.SpawnRoster(worldRoot.transform, investigation.Roster, investigation.Routines, mats);
 
-            // 4. Clear Case-Specific Knowledge on New Investigation
+            // 3b. Build Physical Crime Scene (Victim Body, Forensic Markers & Unlocked Door)
+            var victimProfile = investigation.Roster != null ? investigation.Roster.Find(p => p.IsVictim) : null;
+            CrimeSceneBuilder.BuildCrimeScene(worldRoot.transform, investigation.GroundTruth, victimProfile, mats);
+            CrimeSceneBuilder.UnlockCrimeSceneDoor(worldRoot.transform, investigation.GroundTruth);
+
+            // 4. Clear Case-Specific Knowledge and Prepopulate Baseline Crime Scene Facts
             var knowledge = InvestigationKnowledgeService.Instance;
             if (knowledge != null)
             {
                 knowledge.Clear();
-                Debug.Log("[GenerationPipeline] Initialized fresh investigation knowledge service.");
+                CrimeSceneBuilder.PrepopulateCrimeSceneFacts(investigation.GroundTruth);
+                Debug.Log("[GenerationPipeline] Initialized investigation knowledge with baseline crime scene facts.");
             }
 
             return worldRoot;

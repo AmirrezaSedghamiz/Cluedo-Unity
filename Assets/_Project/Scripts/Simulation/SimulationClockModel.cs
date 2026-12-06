@@ -3,13 +3,14 @@ using System;
 namespace TomorrowsCrime.Simulation
 {
     /// <summary>
-    /// Pure, deterministic logic model for the 5-minute time loop clock.
+    /// Pure, deterministic logic model for the 20-minute investigation countdown timer.
     /// Completely independent of UnityEngine.MonoBehaviour to enable fast,
     /// robust, millisecond-accurate unit testing in EditMode.
     /// </summary>
     public class SimulationClockModel
     {
-        public const float DefaultLoopDurationSeconds = 300f; // 5 minutes
+        public const float DefaultLoopDurationSeconds = 1200f; // 20 minutes
+        public const float DefaultCaseDurationSeconds = 1200f; // 20 minutes
 
         public float Duration { get; }
         public float ElapsedSeconds { get; private set; }
@@ -20,16 +21,18 @@ namespace TomorrowsCrime.Simulation
         public float RemainingSeconds => Math.Max(0f, Duration - ElapsedSeconds);
         public float NormalizedProgress => Duration > 0f ? Math.Clamp(ElapsedSeconds / Duration, 0f, 1f) : 0f;
         public bool IsLoopFinished => ElapsedSeconds >= Duration;
+        public bool IsTimeExpired => ElapsedSeconds >= Duration;
 
         public event Action<float, float> OnTick; // (elapsed, remaining)
-        public event Action<int> OnLoopCompleted; // loopCount
+        public event Action<int> OnLoopCompleted; // loopCount (fired when time expires)
         public event Action<int> OnLoopStarted;   // loopCount
+        public event Action OnTimeExpired;
         public event Action<float> OnTimeScaleChanged;
         public event Action<bool> OnPauseStateChanged;
 
-        public SimulationClockModel(float duration = DefaultLoopDurationSeconds)
+        public SimulationClockModel(float duration = DefaultCaseDurationSeconds)
         {
-            Duration = duration > 0f ? duration : DefaultLoopDurationSeconds;
+            Duration = duration > 0f ? duration : DefaultCaseDurationSeconds;
             TimeScale = 1.0f;
             IsPaused = false;
             LoopCount = 1;
@@ -38,7 +41,7 @@ namespace TomorrowsCrime.Simulation
 
         public void Tick(float deltaRealtimeSeconds)
         {
-            if (IsPaused || deltaRealtimeSeconds <= 0f) return;
+            if (IsPaused || deltaRealtimeSeconds <= 0f || IsTimeExpired) return;
 
             float scaledDelta = deltaRealtimeSeconds * TimeScale;
             ElapsedSeconds += scaledDelta;
@@ -47,7 +50,8 @@ namespace TomorrowsCrime.Simulation
             {
                 ElapsedSeconds = Duration;
                 OnTick?.Invoke(ElapsedSeconds, RemainingSeconds);
-                TriggerLoopTurnover();
+                OnLoopCompleted?.Invoke(LoopCount);
+                OnTimeExpired?.Invoke();
             }
             else
             {

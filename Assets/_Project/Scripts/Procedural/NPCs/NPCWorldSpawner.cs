@@ -36,6 +36,12 @@ namespace TomorrowsCrime.Procedural.NPCs
 
             foreach (var profile in roster)
             {
+                if (profile.IsVictim)
+                {
+                    // Victim is represented physically on the floor by CrimeSceneBuilder
+                    continue;
+                }
+
                 var npcGo = new GameObject($"NPC_{profile.NpcId}_{profile.DisplayName.Replace(" ", "")}");
                 npcGo.transform.SetParent(rosterRoot.transform);
                 npcGo.transform.position = profile.BaselinePosition;
@@ -143,7 +149,7 @@ namespace TomorrowsCrime.Procedural.NPCs
 
             // 1. Torso & Upper Clothing
             Material jacketMat = trousersCharcoal;
-            if (profile.Role == NPCRole.Receptionist || profile.Role == NPCRole.Concierge) jacketMat = suitNavy;
+            if (profile.Role == NPCRole.Receptionist || profile.Role == NPCRole.Concierge || profile.Role == NPCRole.PoliceOfficer) jacketMat = suitNavy;
             else if (profile.Role == NPCRole.HeadChef) jacketMat = shirtWhite;
             else if (profile.Role == NPCRole.HousekeepingMaid) jacketMat = slateBlack;
             else if (profile.Role == NPCRole.MaintenanceEngineer) jacketMat = suitNavy; // Denim
@@ -302,6 +308,27 @@ namespace TomorrowsCrime.Procedural.NPCs
                         new Vector3(0f, 0.14f, 0f), new Vector3(0.03f, 0.20f, 0.03f), brassGold);
                     CreatePart(keyring.transform, PrimitiveType.Cube, "Key_Stem2",
                         new Vector3(0.08f, 0.12f, 0f), new Vector3(0.03f, 0.18f, 0.03f), brassGold);
+                    break;
+
+                case NPCRole.PoliceOfficer:
+                    // Metropolitan Police Peaked Cap with Brass Crest & Chest Badge
+                    var policeCap = CreatePart(head.transform, PrimitiveType.Cylinder, "Police_Cap",
+                        new Vector3(0f, 0.46f, 0f), new Vector3(1.00f, 0.22f, 1.00f), suitNavy);
+                    CreatePart(policeCap.transform, PrimitiveType.Cube, "Police_Cap_Visor",
+                        new Vector3(0f, -0.15f, 0.52f), new Vector3(0.74f, 0.05f, 0.34f), slateBlack);
+                    CreatePart(policeCap.transform, PrimitiveType.Cube, "Police_Cap_Crest",
+                        new Vector3(0f, 0.15f, 0.48f), new Vector3(0.18f, 0.22f, 0.06f), brassGold);
+
+                    // Brass Police Badge on left chest
+                    CreatePart(charRoot.transform, PrimitiveType.Cylinder, "Police_Chest_Badge",
+                        new Vector3(-0.14f, 1.24f * heightScale, 0.17f), new Vector3(0.10f, 0.02f, 0.10f), brassGold)
+                        .transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+
+                    // Handheld Signature: Police Casebook
+                    var casebook = CreatePart(rightHand.transform, PrimitiveType.Cube, "Police_Casebook",
+                        new Vector3(0f, -0.04f, 0.16f), new Vector3(0.18f, 0.04f, 0.24f), slateBlack);
+                    CreatePart(casebook.transform, PrimitiveType.Cube, "Casebook_Pages",
+                        new Vector3(0f, 0.4f, 0f), new Vector3(0.85f, 0.5f, 0.85f), shirtWhite);
                     break;
 
                 case NPCRole.HeadChef:

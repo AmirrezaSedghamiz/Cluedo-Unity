@@ -55,9 +55,20 @@ namespace TomorrowsCrime.Player
             if (playerCamera == null) return;
 
             Ray ray = new Ray(playerCamera.transform.position, playerCamera.transform.forward);
+            var hits = Physics.RaycastAll(ray, interactionRange, interactableLayers);
+            System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
 
-            if (Physics.Raycast(ray, out RaycastHit hit, interactionRange, interactableLayers))
+            foreach (var hit in hits)
             {
+                if (hit.collider == null || hit.collider.transform.IsChildOf(transform)) continue;
+
+                // Skip objects currently held in front of the camera so they never block interacting with doors/NPCs
+                var heldProp = hit.collider.GetComponentInParent<TomorrowsCrime.PhysicsEngine.PhysicsProp>();
+                if (heldProp != null && heldProp.IsHeld) continue;
+
+                var heldKey = hit.collider.GetComponentInParent<TomorrowsCrime.World.InteractableKey>();
+                if (heldKey != null && heldKey.IsHeld) continue;
+
                 var interactable = hit.collider.GetComponentInParent<IInteractable>();
                 if (interactable != null && interactable.CanInteract)
                 {

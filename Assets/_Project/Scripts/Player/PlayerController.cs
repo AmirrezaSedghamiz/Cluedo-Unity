@@ -119,6 +119,24 @@ namespace TomorrowsCrime.Player
 
         public bool IsInputBlocked { get; set; }
 
+        public void SetSpawnPose(Vector3 position, Quaternion rotation)
+        {
+            if (_characterController == null) _characterController = GetComponent<CharacterController>();
+            if (_characterController != null) _characterController.enabled = false;
+            transform.position = position;
+            transform.rotation = rotation;
+            _spawnPosition = position;
+            _spawnRotation = rotation;
+            _verticalVelocity = 0f;
+            _currentPlanarVelocity = Vector3.zero;
+            _cameraPitch = 15f; // Slight downward angle toward the body on the floor
+            if (cameraTransform != null)
+            {
+                cameraTransform.localRotation = Quaternion.Euler(_cameraPitch, 0f, 0f);
+            }
+            if (_characterController != null) _characterController.enabled = true;
+        }
+
         public void SetInputBlocked(bool blocked)
         {
             IsInputBlocked = blocked;

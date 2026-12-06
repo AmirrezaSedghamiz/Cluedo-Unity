@@ -69,8 +69,12 @@ namespace TomorrowsCrime.Procedural.Mystery
         public MurderMethod Method;
         public string MurderWeaponObjectId;
         public string CrimeSceneRoomId;
-        public float MurderTimestamp; // In seconds (e.g. 180s = 03:00)
+        public UnityEngine.Vector3 CrimeSceneBodyPosition;
+        public float MurderTimestamp; // In seconds
         public string RequiredAccessKeyId;
+        public string CrimeSummary;
+        public string WeaponForensicNote;
+        public string MotiveForensicNote;
 
         public List<TimelineCausalEvent> CrimeTimeline = new();
         public List<EvidenceClueLink> RequiredEvidenceLinks = new();

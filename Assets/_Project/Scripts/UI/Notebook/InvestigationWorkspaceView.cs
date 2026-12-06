@@ -88,8 +88,8 @@ namespace TomorrowsCrime.UI.Notebook
             float topBarHeight = 50f;
             DrawTopBar(topBarHeight);
 
-            // Left Navigation Bar (180px)
-            float navWidth = 180f;
+            // Left Navigation Bar (205px)
+            float navWidth = 205f;
             float mainHeight = Screen.height - topBarHeight;
             Rect navRect = new Rect(0, topBarHeight, navWidth, mainHeight);
             DrawNavigationColumn(navRect);
@@ -126,10 +126,9 @@ namespace TomorrowsCrime.UI.Notebook
             };
             GUI.Label(titleRect, "MERIDIAN HOUSE <size=12><color=#D4AF37>• CASE DOSSIER</color></size>", titleStyle);
 
-            // Clock & Loop Status
+            // Clock Status
             var simMgr = SimulationManager.Instance;
-            int loop = simMgr != null && simMgr.Clock != null ? simMgr.Clock.LoopCount : 1;
-            float remaining = simMgr != null && simMgr.Clock != null ? simMgr.Clock.RemainingSeconds : 300f;
+            float remaining = simMgr != null && simMgr.Clock != null ? simMgr.Clock.RemainingSeconds : 1200f;
             int remMin = (int)(remaining / 60f);
             int remSec = (int)(remaining % 60f);
 
@@ -140,7 +139,7 @@ namespace TomorrowsCrime.UI.Notebook
                 fontSize = 11,
                 fontStyle = FontStyle.Bold
             };
-            GUI.Label(statusRect, $"LOOP {loop:D2}  •  <color=#F5D973>{remMin:D2}:{remSec:D2}</color> REMAINING", statusStyle);
+            GUI.Label(statusRect, $"TIME LEFT  •  <color=#F5D973>{remMin:D2}:{remSec:D2}</color>", statusStyle);
 
             // Return Button
             Rect closeBtnRect = new Rect(Screen.width - 115f, 9f, 100f, 32f);
@@ -166,14 +165,14 @@ namespace TomorrowsCrime.UI.Notebook
             GUILayout.Label("SECTIONS", UITheme.SubHeaderStyle);
             GUILayout.Space(6f);
 
-            DrawSectionTab($"I. Clues ({clueCount})", NotebookSection.EvidenceLibrary);
-            DrawSectionTab($"II. Timeline ({obsCount})", NotebookSection.LoopTimeline);
-            DrawSectionTab($"III. Deductions ({relCount})", NotebookSection.DeductionBoard);
-            DrawSectionTab($"IV. Hypotheses ({hypoCount})", NotebookSection.HypothesisManager);
-            DrawSectionTab("V. Field Notes", NotebookSection.FieldNotes);
+            DrawSectionTab($"Clues & Forensics ({clueCount})", NotebookSection.EvidenceLibrary);
+            DrawSectionTab($"Case Timeline ({obsCount})", NotebookSection.LoopTimeline);
+            DrawSectionTab($"Connections ({relCount})", NotebookSection.DeductionBoard);
+            DrawSectionTab($"Theories ({hypoCount})", NotebookSection.HypothesisManager);
+            DrawSectionTab("Field Notes", NotebookSection.FieldNotes);
 
-            GUILayout.Space(12f);
-            DrawSectionTab("★ SOLVE CASE", NotebookSection.AccusationBoard, isHighlight: true);
+            GUILayout.Space(14f);
+            DrawSectionTab("★ Make Accusation", NotebookSection.AccusationBoard, isHighlight: true);
 
             GUILayout.EndArea();
         }
@@ -184,16 +183,20 @@ namespace TomorrowsCrime.UI.Notebook
             Color textColor = isActive ? UITheme.MeridianMidnight : (isHighlight ? UITheme.StatusAmber : UITheme.TextIvory);
             Color bgColor = isActive ? (isHighlight ? UITheme.StatusAmber : UITheme.PolishedBrass) : UITheme.ObsidianSurfaceLight;
 
-            Rect btnRect = GUILayoutUtility.GetRect(new GUIContent(label), GUIStyle.none, GUILayout.Height(34f));
+            Rect btnRect = GUILayoutUtility.GetRect(new GUIContent(label), GUIStyle.none, GUILayout.Height(38f));
             UITheme.DrawSolidRect(btnRect, bgColor);
-            UITheme.DrawBorder(btnRect, isActive ? UITheme.BrassHighlight : new Color(UITheme.PolishedBrass.r, UITheme.PolishedBrass.g, UITheme.PolishedBrass.b, 0.35f), 1f);
+            UITheme.DrawBorder(btnRect, isActive ? UITheme.BrassHighlight : new Color(UITheme.PolishedBrass.r, UITheme.PolishedBrass.g, UITheme.PolishedBrass.b, 0.30f), 1f);
+            if (isActive)
+            {
+                UITheme.DrawSolidRect(new Rect(btnRect.x, btnRect.y, 4f, btnRect.height), UITheme.BrassHighlight);
+            }
 
             var style = new GUIStyle(GUI.skin.label)
             {
                 alignment = TextAnchor.MiddleLeft,
-                fontSize = 11,
+                fontSize = 12,
                 fontStyle = (isActive || isHighlight) ? FontStyle.Bold : FontStyle.Normal,
-                padding = new RectOffset(10, 4, 0, 0),
+                padding = new RectOffset(14, 6, 0, 0),
                 normal = { textColor = textColor }
             };
             GUI.Label(btnRect, label, style);
@@ -251,7 +254,7 @@ namespace TomorrowsCrime.UI.Notebook
             // Filter bar
             GUILayout.BeginHorizontal();
             GUILayout.Label("CATEGORY:", UITheme.BodyMutedStyle, GUILayout.Width(65f));
-            string[] filters = { "All", "Key", "Utensil", "Tool", "Document", "Valuable", "Container" };
+            string[] filters = { "All", "Forensics", "Documents", "Key", "Tool", "Valuable" };
             foreach (var f in filters)
             {
                 bool isSel = _evidenceCategoryFilter == f;

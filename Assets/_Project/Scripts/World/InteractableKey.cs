@@ -27,7 +27,17 @@ namespace TomorrowsCrime.World
         private Renderer _renderer;
         private bool _isHeld;
 
-        public string KeyId => keyId;
+        public string KeyId
+        {
+            get => keyId;
+            set => keyId = value;
+        }
+        public string KeyDisplayName
+        {
+            get => keyDisplayName;
+            set => keyDisplayName = value;
+        }
+        public bool IsHeld => _isHeld;
         public PropLocationState LocationState => locationState;
         public EvidenceDefinition KeyEvidence
         {
@@ -93,7 +103,10 @@ namespace TomorrowsCrime.World
             transform.localPosition = new Vector3(0.35f, -0.25f, 0.6f);
             transform.localRotation = Quaternion.Euler(15f, -30f, 10f);
 
-            if (_collider != null) _collider.enabled = false;
+            foreach (var c in GetComponentsInChildren<Collider>(true))
+            {
+                c.enabled = false;
+            }
 
             if (WorldStateManager.Instance != null)
             {

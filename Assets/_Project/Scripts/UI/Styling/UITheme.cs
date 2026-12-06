@@ -103,6 +103,11 @@ namespace TomorrowsCrime.UI.Styling
             GUI.color = prevColor;
         }
 
+        public static void DrawShadow(Rect rect, float offset = 4f, float alpha = 0.45f)
+        {
+            DrawSolidRect(new Rect(rect.x + offset, rect.y + offset, rect.width, rect.height), new Color(0f, 0f, 0f, alpha));
+        }
+
         public static void DrawBorder(Rect rect, Color borderColor, float thickness = 1f)
         {
             DrawSolidRect(new Rect(rect.x, rect.y, rect.width, thickness), borderColor);
@@ -302,14 +307,15 @@ namespace TomorrowsCrime.UI.Styling
                 DrawSolidRect(new Rect(center.x + bOffset - 6f, center.y + bOffset - 2f, 6f, 2f), BrassHighlight);
                 DrawSolidRect(new Rect(center.x + bOffset - 2f, center.y + bOffset - 6f, 2f, 6f), BrassHighlight);
 
-                // Prompt Plaque below
+                // Prompt Plaque below (dynamically sized to fit full prompt text without clipping)
                 if (!string.IsNullOrEmpty(prompt))
                 {
-                    float pWidth = 240f;
-                    float pHeight = 28f;
+                    float pWidth = Mathf.Clamp(prompt.Length * 8.5f + 40f, 220f, 440f);
+                    float pHeight = 32f;
                     Rect promptRect = new Rect(center.x - pWidth * 0.5f, center.y + 24f, pWidth, pHeight);
-                    DrawSolidRect(promptRect, ObsidianSurface);
-                    DrawOrnateFrame(promptRect, PolishedBrass, BrassHighlight, 1f);
+                    DrawShadow(promptRect, 3f, 0.50f);
+                    DrawSolidRect(promptRect, new Color(ObsidianSurface.r, ObsidianSurface.g, ObsidianSurface.b, 0.94f));
+                    DrawBorder(promptRect, PolishedBrass, 1.5f);
 
                     var pStyle = new GUIStyle(GUI.skin.label)
                     {
@@ -392,9 +398,10 @@ namespace TomorrowsCrime.UI.Styling
             fontStyle = FontStyle.Bold,
             alignment = TextAnchor.MiddleCenter,
             normal = { textColor = TextIvory, background = GetSolidTexture(ObsidianSurfaceLight) },
-            hover = { textColor = BrassHighlight, background = GetSolidTexture(ObsidianSurface) },
+            hover = { textColor = BrassHighlight, background = GetSolidTexture(new Color(0.18f, 0.21f, 0.28f, 0.98f)) },
             active = { textColor = PolishedBrass, background = GetSolidTexture(MeridianMidnight) },
-            padding = new RectOffset(12, 12, 8, 8)
+            border = new RectOffset(0, 0, 0, 0),
+            padding = new RectOffset(14, 14, 8, 8)
         };
 
         public static GUIStyle PrimaryButtonStyle => _primaryButtonStyle ??= new GUIStyle(GUI.skin.button)
@@ -405,7 +412,8 @@ namespace TomorrowsCrime.UI.Styling
             normal = { textColor = MeridianMidnight, background = GetSolidTexture(PolishedBrass) },
             hover = { textColor = MeridianMidnight, background = GetSolidTexture(BrassHighlight) },
             active = { textColor = TextIvory, background = GetSolidTexture(StatusAmber) },
-            padding = new RectOffset(14, 14, 8, 8)
+            border = new RectOffset(0, 0, 0, 0),
+            padding = new RectOffset(16, 16, 8, 8)
         };
 
         public static GUIStyle TabButtonStyle => _tabButtonStyle ??= new GUIStyle(GUI.skin.button)

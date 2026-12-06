@@ -185,9 +185,9 @@ namespace TomorrowsCrime.Procedural.Hotel
             var room101 = CreateRoom(rng, "room_guest_101", "Guest Suite 101 - Lord Harrington", RoomType.GuestRoom101, 1,
                 new Vector3(1f, 7.25f, 7f), new Vector3(10f, 4.5f, 8f),
                 "CarpetBurgundy", "WallpaperNavy", "WoodMahogany", new Color(1.0f, 0.85f, 0.65f), 2.2f, 12f);
-            room101.AddAnchor("anchor_room101_desk", AnchorCategory.Desk, new Vector3(3.4f, 5.85f, 9.2f));
-            room101.AddAnchor("anchor_room101_nightstand", AnchorCategory.Nightstand, new Vector3(4.0f, 5.68f, 6.5f));
-            room101.AddAnchor("anchor_room101_wardrobe", AnchorCategory.Shelf, new Vector3(3.8f, 6.25f, 4.2f));
+            room101.AddAnchor("anchor_room101_desk", AnchorCategory.Desk, new Vector3(4.70f, 5.85f, 5.80f));
+            room101.AddAnchor("anchor_room101_nightstand", AnchorCategory.Nightstand, new Vector3(4.85f, 5.68f, 8.25f));
+            room101.AddAnchor("anchor_room101_wardrobe", AnchorCategory.Shelf, new Vector3(4.70f, 5.85f, 5.40f));
             rooms.Add(room101);
 
             // 16. Guest Room 102 (VIP Suite / Murder Scene)
@@ -195,9 +195,9 @@ namespace TomorrowsCrime.Procedural.Hotel
             var room102 = CreateRoom(rng, "room_guest_102", "VIP Suite 102 - Madame Valerie (Crime Scene)", RoomType.GuestRoom102, 1,
                 new Vector3(11f, 7.25f, 7f), new Vector3(10f, 4.5f, 8f),
                 "CarpetBurgundy", "WallpaperEmerald", "WoodMahogany", new Color(1.0f, 0.80f, 0.55f), 2.6f, 14f);
-            room102.AddAnchor("anchor_room102_desk", AnchorCategory.Desk, new Vector3(13.4f, 5.85f, 9.2f));
-            room102.AddAnchor("anchor_room102_nightstand", AnchorCategory.Nightstand, new Vector3(14.0f, 5.68f, 6.5f));
-            room102.AddAnchor("anchor_room102_wardrobe", AnchorCategory.Shelf, new Vector3(13.8f, 6.25f, 4.2f));
+            room102.AddAnchor("anchor_room102_desk", AnchorCategory.Desk, new Vector3(14.70f, 5.85f, 5.80f));
+            room102.AddAnchor("anchor_room102_nightstand", AnchorCategory.Nightstand, new Vector3(14.85f, 5.68f, 8.25f));
+            room102.AddAnchor("anchor_room102_wardrobe", AnchorCategory.Shelf, new Vector3(14.70f, 5.85f, 5.40f));
             room102.AddAnchor("anchor_room102_balcony", AnchorCategory.FloorCorner, new Vector3(11f, 5.02f, 10f));
             room102.AddConnection(new DoorwayConnection("conn_room102_room104", "room_guest_102", "room_guest_104", new Vector3(16f, 5f, 7f), new Vector3(0f, 90f, 0f), true, "key_room_104", "Interconnecting Suite Door"));
             rooms.Add(room102);
@@ -207,8 +207,8 @@ namespace TomorrowsCrime.Procedural.Hotel
             var room104 = CreateRoom(rng, "room_guest_104", "Guest Suite 104 - Baroness Dupuis", RoomType.GuestRoom104, 1,
                 new Vector3(21f, 7.25f, 7f), new Vector3(10f, 4.5f, 8f),
                 "CarpetBurgundy", "VelvetGold", "WoodMahogany", new Color(1.0f, 0.82f, 0.50f), 2.2f, 10f);
-            room104.AddAnchor("anchor_room104_vanity", AnchorCategory.Desk, new Vector3(23.4f, 5.85f, 9.2f));
-            room104.AddAnchor("anchor_room104_nightstand", AnchorCategory.Nightstand, new Vector3(24.0f, 5.68f, 6.5f));
+            room104.AddAnchor("anchor_room104_vanity", AnchorCategory.Desk, new Vector3(24.70f, 5.85f, 5.80f));
+            room104.AddAnchor("anchor_room104_nightstand", AnchorCategory.Nightstand, new Vector3(24.85f, 5.68f, 8.25f));
             room104.AddAnchor("anchor_room104_luggage", AnchorCategory.FloorCorner, new Vector3(19f, 5.02f, 5.5f));
             rooms.Add(room104);
 
@@ -217,9 +217,9 @@ namespace TomorrowsCrime.Procedural.Hotel
             var room103 = CreateRoom(rng, "room_guest_103", "Guest Suite 103 - Dr. Sterling", RoomType.GuestRoom103, 1,
                 new Vector3(1f, 7.25f, -7f), new Vector3(10f, 4.5f, 8f),
                 "CarpetSapphire", "WallpaperBordeaux", "WoodMahogany", new Color(0.95f, 0.88f, 0.70f), 2.0f, 12f);
-            room103.AddAnchor("anchor_room103_desk", AnchorCategory.Desk, new Vector3(3.4f, 5.85f, -4.8f));
-            room103.AddAnchor("anchor_room103_nightstand", AnchorCategory.Nightstand, new Vector3(4.0f, 5.68f, -7.5f));
-            room103.AddAnchor("anchor_room103_wardrobe", AnchorCategory.Shelf, new Vector3(3.8f, 6.25f, -9.8f));
+            room103.AddAnchor("anchor_room103_desk", AnchorCategory.Desk, new Vector3(4.70f, 5.85f, -8.20f));
+            room103.AddAnchor("anchor_room103_nightstand", AnchorCategory.Nightstand, new Vector3(4.85f, 5.68f, -5.75f));
+            room103.AddAnchor("anchor_room103_wardrobe", AnchorCategory.Shelf, new Vector3(4.70f, 5.85f, -8.60f));
             rooms.Add(room103);
 
             // 19. Housekeeping Storage

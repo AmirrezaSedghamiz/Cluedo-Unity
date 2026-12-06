@@ -266,10 +266,10 @@ namespace TomorrowsCrime.Investigation
                     $"You correctly unmasked {groundTruth.CulpritName} as the perpetrator! " +
                     $"Using the {groundTruth.Method} inside {groundTruth.CrimeSceneRoomId}, " +
                     $"{groundTruth.CulpritName} acted driven by {groundTruth.Motive}.\n\n" +
-                    $"Through methodical clue collection and cross-loop timelines, you solved the crime before midnight concluded.\n\n" +
-                    $"The time loop shatters — dawn finally breaks over London!";
+                    $"Through methodical clue collection and forensic analysis, you closed the case before the 20-minute window expired.\n\n" +
+                    $"Justice is served at Meridian House!";
 
-                result.SleuthRank = (loops <= 2 && result.IsMotiveCorrect) ? "Master Detective (S-Rank)" : (loops <= 4 ? "Astute Sleuth (A-Rank)" : "Persistent Inquirer (B-Rank)");
+                result.SleuthRank = (elapsed <= 600f && result.IsMotiveCorrect) ? "Master Detective (S-Rank)" : (elapsed <= 900f ? "Astute Sleuth (A-Rank)" : "Persistent Inquirer (B-Rank)");
             }
             else
             {
@@ -301,8 +301,7 @@ namespace TomorrowsCrime.Investigation
                 result.DetailedResolution =
                     $"Your accusation collapses under scrutiny!\n\n" +
                     $"{string.Join(", and ", flaws)}.\n\n" +
-                    $"The real killer remains at large. The heavy grandfather clock in the foyer tolls midnight...\n\n" +
-                    $"THE TIMELINE COLLAPSES. THE FIVE-MINUTE LOOP RESETS NOW!";
+                    $"Re-examine the physical evidence at the crime scene and question the officers and witnesses before time runs out!";
 
                 result.RebuttalReason = string.Join("; ", flaws);
             }

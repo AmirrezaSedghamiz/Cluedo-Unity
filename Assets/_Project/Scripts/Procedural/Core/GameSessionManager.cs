@@ -144,21 +144,25 @@ namespace TomorrowsCrime.Procedural.Core
                 var mats = ResolveMaterials();
                 _spawnedWorldRoot = GenerationPipeline.BuildPlayableWorld(_currentInvestigation, null, mats);
 
-                // Position player at ground lobby spawn
+                // Position player at the active crime scene beside the victim's body in a clear, collision-free spot
+                Vector3 bodyPos = _currentInvestigation.GroundTruth.CrimeSceneBodyPosition;
+                Vector3 spawnPos = bodyPos + new Vector3(0.65f, 0.12f, -1.40f);
+                Quaternion spawnRot = Quaternion.LookRotation((bodyPos - spawnPos).normalized, Vector3.up);
+                spawnRot = Quaternion.Euler(0f, spawnRot.eulerAngles.y, 0f);
+
                 var player = FindAnyObjectByType<Player.PlayerController>();
                 if (player != null)
                 {
-                    var cc = player.GetComponent<CharacterController>();
-                    if (cc != null) cc.enabled = false;
-                    player.transform.position = new Vector3(0f, 0.5f, -4f);
-                    if (cc != null) cc.enabled = true;
+                    player.SetSpawnPose(spawnPos, spawnRot);
+
+                    // Play cinematic crime-scene presentation at the beginning of each round
+                    var intro = player.GetComponent<Player.CrimeSceneCinematicIntro>();
+                    if (intro == null) intro = player.gameObject.AddComponent<Player.CrimeSceneCinematicIntro>();
+                    intro.PlayIntro(_currentInvestigation.GroundTruth, bodyPos, player);
                 }
             }
 
-            // 6. Clean up knowledge store
-            InvestigationKnowledgeService.Instance?.Clear();
-
-            // 7. Reset simulation clock to 00:00
+            // 6. Reset simulation clock to 00:00 (20-minute investigation window)
             SimulationManager.Instance?.ResetSimulation();
 
             if (playFanfare)

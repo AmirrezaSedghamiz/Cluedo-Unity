@@ -15,8 +15,8 @@ namespace TomorrowsCrime.Simulation
         public static SimulationManager Instance { get; private set; }
 
         [Header("Clock Settings")]
-        [Tooltip("Duration of a single time loop in seconds. Default is 300 (5 minutes).")]
-        [SerializeField] private float loopDurationSeconds = 300f;
+        [Tooltip("Duration of a single investigation round in seconds. Default is 1200 (20 minutes).")]
+        [SerializeField] private float caseDurationSeconds = 1200f;
 
         [Header("Runtime State")]
         [SerializeField] private float initialTimeScale = 1.0f;
@@ -40,9 +40,9 @@ namespace TomorrowsCrime.Simulation
             }
             Instance = this;
 
-            Clock = new SimulationClockModel(loopDurationSeconds);
+            Clock = new SimulationClockModel(caseDurationSeconds);
             Clock.SetTimeScale(initialTimeScale);
-            Clock.OnLoopCompleted += HandleLoopCompleted;
+            Clock.OnTimeExpired += HandleTimeExpired;
         }
 
         private void Start()
@@ -67,7 +67,6 @@ namespace TomorrowsCrime.Simulation
             if (Input.GetKeyDown(KeyCode.Alpha2)) Clock?.SetTimeScale(2.0f);
             if (Input.GetKeyDown(KeyCode.Alpha5)) Clock?.SetTimeScale(5.0f);
             if (Input.GetKeyDown(KeyCode.P)) Clock?.TogglePause();
-            if (Input.GetKeyDown(KeyCode.R)) ForceResetLoop();
         }
 
         public void RegisterResetReceiver(ILoopResetReceiver receiver)
@@ -85,33 +84,35 @@ namespace TomorrowsCrime.Simulation
 
         public void ForceResetLoop()
         {
-            Debug.Log("[SimulationManager] Manual loop reset initiated.");
-            Clock?.TriggerLoopTurnover();
+            Debug.Log("[SimulationManager] Timer reset to beginning.");
+            Clock?.ResetToBeginning();
         }
 
         public void ResetSimulation()
         {
-            ForceResetLoop();
+            Clock?.ResetToBeginning();
         }
 
-        private void HandleLoopCompleted(int completedLoopIndex)
+        private void HandleTimeExpired()
         {
-            Debug.Log($"[SimulationManager] Loop {completedLoopIndex} completed. Resetting world state for Loop {Clock.LoopCount}...");
-
-            var snapshot = new List<ILoopResetReceiver>(_resetReceivers);
-            foreach (var receiver in snapshot)
+            Debug.Log("[SimulationManager] 20-minute investigation timer expired.");
+            var uiMgr = TomorrowsCrime.UI.Core.UIManager.Instance;
+            if (uiMgr != null && uiMgr.CurrentState != TomorrowsCrime.UI.Core.UIState.CaseResolutionModal)
             {
-                if (receiver != null)
+                var accService = TomorrowsCrime.Investigation.CaseAccusationService.Instance;
+                var truth = accService != null ? accService.CurrentGroundTruth : null;
+                var expiredResult = new TomorrowsCrime.Investigation.AccusationResult
                 {
-                    try
-                    {
-                        receiver.OnLoopReset();
-                    }
-                    catch (System.Exception ex)
-                    {
-                        Debug.LogError($"[SimulationManager] Exception resetting receiver {receiver}: {ex}");
-                    }
-                }
+                    IsCorrect = false,
+                    Title = "TIME EXPIRED — THE TRAIL HAS GONE COLD",
+                    DetailedResolution = truth != null
+                        ? $"Twenty minutes elapsed before you could close the case on '{truth.CaseTitle}'.\n\nThe killer slipped away into the London fog before an arrest warrant could be issued."
+                        : "Twenty minutes elapsed before you could solve the mystery. The trail has gone cold.",
+                    RebuttalReason = "The 20-minute investigation window expired.",
+                    SimSeconds = Clock != null ? Clock.ElapsedSeconds : 1200f,
+                    LoopsElapsed = 1
+                };
+                uiMgr.ShowCaseResolutionModal(expiredResult);
             }
         }
 

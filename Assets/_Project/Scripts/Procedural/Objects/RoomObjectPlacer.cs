@@ -414,34 +414,38 @@ namespace TomorrowsCrime.Procedural.Objects
             col.center = new Vector3(0f, def.ColliderSize.y * 0.5f, 0f);
             col.isTrigger = false;
 
-            // Attach 3D Physics prop integration for pickup, throw, and collision audio
-            var rb = objGo.GetComponent<Rigidbody>();
-            if (rb == null)
+            // Attach 3D Physics prop integration for pickup, throw, and collision audio (keys use InteractableKey instead)
+            if (def.Category != ObjectCategory.Key)
             {
-                rb = objGo.AddComponent<Rigidbody>();
-                rb.mass = def.Category == ObjectCategory.Tool || def.Category == ObjectCategory.Valuable ? 3.5f : 0.8f;
-                rb.linearDamping = 0.5f;
-                rb.angularDamping = 0.5f;
-                rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
-            }
-            // Anchor-placed props start kinematic so they remain pristinely positioned on furniture surfaces without spontaneous physics popping
-            rb.isKinematic = true;
-            if (objGo.GetComponent<TomorrowsCrime.PhysicsEngine.PhysicsProp>() == null)
-            {
-                var pp = objGo.AddComponent<TomorrowsCrime.PhysicsEngine.PhysicsProp>();
-                pp.PropDisplayName = def.DisplayName;
-                pp.MaterialType = def.Category == ObjectCategory.Valuable || def.Category == ObjectCategory.Tool ?
-                    TomorrowsCrime.PhysicsEngine.PhysicsMaterialType.Metal :
-                    TomorrowsCrime.PhysicsEngine.PhysicsMaterialType.Wood;
+                var rb = objGo.GetComponent<Rigidbody>();
+                if (rb == null)
+                {
+                    rb = objGo.AddComponent<Rigidbody>();
+                    rb.mass = def.Category == ObjectCategory.Tool || def.Category == ObjectCategory.Valuable ? 3.5f : 0.8f;
+                    rb.linearDamping = 0.5f;
+                    rb.angularDamping = 0.5f;
+                    rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
+                }
+                // Anchor-placed props start kinematic so they remain pristinely positioned on furniture surfaces without spontaneous physics popping
+                rb.isKinematic = true;
+                if (objGo.GetComponent<TomorrowsCrime.PhysicsEngine.PhysicsProp>() == null)
+                {
+                    var pp = objGo.AddComponent<TomorrowsCrime.PhysicsEngine.PhysicsProp>();
+                    pp.PropDisplayName = def.DisplayName;
+                    pp.MaterialType = def.Category == ObjectCategory.Valuable || def.Category == ObjectCategory.Tool ?
+                        TomorrowsCrime.PhysicsEngine.PhysicsMaterialType.Metal :
+                        TomorrowsCrime.PhysicsEngine.PhysicsMaterialType.Wood;
+                }
             }
 
             // Evidence Inspection or Key Component
-            if (!string.IsNullOrEmpty(def.LinkedEvidenceId))
+            if (!string.IsNullOrEmpty(def.LinkedEvidenceId) || def.Category == ObjectCategory.Key)
             {
                 if (def.Category == ObjectCategory.Key)
                 {
                     var keyComp = objGo.AddComponent<InteractableKey>();
-                    // Create or load evidence definition asset
+                    keyComp.KeyId = def.ObjectId.StartsWith("obj_") ? def.ObjectId.Substring(4) : def.ObjectId;
+                    keyComp.KeyDisplayName = def.DisplayName;
                     keyComp.KeyEvidence = GetOrCreateEvidenceDefinition(def);
                 }
                 else

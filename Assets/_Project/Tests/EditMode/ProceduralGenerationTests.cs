@@ -645,7 +645,8 @@ namespace TomorrowsCrime.Tests.EditMode
             var rosterGo = NPCWorldSpawner.SpawnRoster(testRoot.transform, investigation.Roster, mats);
 
             Assert.IsNotNull(rosterGo, "Spawned roster root must exist.");
-            Assert.AreEqual(investigation.Roster.Count, rosterGo.transform.childCount, "Every NPC in the roster must be spawned.");
+            int expectedLivingCount = investigation.Roster.FindAll(p => !p.IsVictim).Count;
+            Assert.AreEqual(expectedLivingCount, rosterGo.transform.childCount, "Every living NPC in the roster must be spawned.");
 
             // Verify each spawned NPC has physical collider and NPCController
             foreach (Transform child in rosterGo.transform)
@@ -886,9 +887,10 @@ namespace TomorrowsCrime.Tests.EditMode
             var rosterRoot = testRoot.transform.Find("Hotel_NPC_Roster");
             Assert.IsNotNull(rosterRoot);
 
+            var livingRoster = investigation.Roster.FindAll(p => !p.IsVictim);
             for (int i = 0; i < rosterRoot.childCount; i++)
             {
-                var profile = investigation.Roster[i];
+                var profile = livingRoster[i];
                 if (profile.Role == NPCRole.Concierge) continue; // Concierge Pierre uses static 3D mesh
 
                 var npcGo = rosterRoot.GetChild(i);
@@ -1304,6 +1306,44 @@ namespace TomorrowsCrime.Tests.EditMode
             }
 
             Assert.Greater(panelsAudited, 20, "Should have audited decorative panels on all door leaves.");
+            Object.DestroyImmediate(testRoot);
+        }
+
+        [Test]
+        public void CrimeScene_SpawnsVictimBodyThreeOfficersAndPreexistingFacts()
+        {
+            var testRoot = new GameObject("TestRoot_CrimeSceneAndOfficers");
+            var seed = InvestigationSeed.FromCode("TC-1A2B3");
+            var investigation = GenerationPipeline.GenerateInvestigation(seed);
+            var mats = new Dictionary<string, Material>();
+            var world = GenerationPipeline.BuildPlayableWorld(investigation, testRoot.transform, mats);
+
+            // 1. Crime scene & victim body exist
+            var crimeScene = world.transform.Find("Hotel_CrimeScene");
+            Assert.IsNotNull(crimeScene, "Hotel_CrimeScene must be spawned.");
+            var victimBody = crimeScene.Find($"CrimeScene_VictimBody_{investigation.GroundTruth.VictimId}");
+            Assert.IsNotNull(victimBody, "Victim's physical body must be spawned at the crime scene.");
+            Assert.IsNotNull(victimBody.GetComponent<TomorrowsCrime.Investigation.InspectableEvidence>(), "Victim body must be inspectable.");
+
+            // 2. Victim is NOT spawned as a living walking NPC; 3 Police Officers ARE spawned
+            var npcs = world.GetComponentsInChildren<TomorrowsCrime.NPC.NPCController>(true);
+            int policeCount = 0;
+            foreach (var npc in npcs)
+            {
+                Assert.AreNotEqual(investigation.GroundTruth.VictimId, npc.CharacterId, "Victim must not be spawned as a walking NPC.");
+                if (npc.Role == TomorrowsCrime.Procedural.NPCs.NPCRole.PoliceOfficer)
+                {
+                    policeCount++;
+                }
+            }
+            Assert.AreEqual(3, policeCount, "Three police officers must be spawned at the crime scene.");
+
+            // 3. Preexisting facts and evidence populated in InvestigationKnowledgeService
+            var knowledge = TomorrowsCrime.Investigation.InvestigationKnowledgeService.Instance;
+            Assert.IsTrue(knowledge.HasDiscoveredEvidence("evidence_police_dispatch"), "Preexisting police dispatch evidence must be populated.");
+            Assert.IsTrue(knowledge.HasDiscoveredEvidence("evidence_initial_forensics"), "Preexisting forensic baseline evidence must be populated.");
+            Assert.Greater(knowledge.ObservationCount, 0, "Initial arrival observation must be recorded.");
+
             Object.DestroyImmediate(testRoot);
         }
     }
