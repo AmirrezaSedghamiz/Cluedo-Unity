@@ -105,7 +105,7 @@ namespace TomorrowsCrime.World
                 c.enabled = false;
             }
 
-            if (WorldStateManager.Instance != null)
+            if (WorldStateManager.Instance != null && WorldStateManager.Instance.Registry.HasEntry(keyId))
             {
                 WorldStateManager.Instance.Registry.SetState(keyId, PropLocationState.HeldByPlayer);
             }
@@ -140,9 +140,9 @@ namespace TomorrowsCrime.World
             transform.position = interactor.transform.position + interactor.transform.forward * 1.0f + Vector3.up * 0.1f;
             transform.rotation = Quaternion.identity;
 
-            if (_collider != null) _collider.enabled = true;
+            SetAllVisualsAndCollidersEnabled(true);
 
-            if (WorldStateManager.Instance != null)
+            if (WorldStateManager.Instance != null && WorldStateManager.Instance.Registry.HasEntry(keyId))
             {
                 WorldStateManager.Instance.Registry.SetState(keyId, PropLocationState.DroppedElsewhere);
             }
@@ -159,8 +159,7 @@ namespace TomorrowsCrime.World
             transform.position = _baselinePosition;
             transform.rotation = _baselineRotation;
 
-            if (_collider != null) _collider.enabled = true;
-            if (_renderer != null) _renderer.enabled = true;
+            SetAllVisualsAndCollidersEnabled(true);
 
             if (WorldStateManager.Instance != null && WorldStateManager.Instance.Registry.HasEntry(keyId))
             {
@@ -168,6 +167,18 @@ namespace TomorrowsCrime.World
             }
 
             Debug.Log($"[InteractableKey] {keyDisplayName} returned to baseline table position on loop turnover.");
+        }
+
+        private void SetAllVisualsAndCollidersEnabled(bool enabled)
+        {
+            foreach (var r in GetComponentsInChildren<Renderer>(true))
+            {
+                if (r != null) r.enabled = enabled;
+            }
+            foreach (var c in GetComponentsInChildren<Collider>(true))
+            {
+                if (c != null) c.enabled = enabled;
+            }
         }
 
         private void OnDestroy()

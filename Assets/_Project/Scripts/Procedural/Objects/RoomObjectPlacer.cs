@@ -493,6 +493,59 @@ namespace TomorrowsCrime.Procedural.Objects
 #endif
         }
 
+        private static readonly Dictionary<string, Material> _cachedPropPBRMats = new Dictionary<string, Material>();
+
+        private static Material GetPropPBRMat(string key, string texResourceName, Color tint, float smoothness, float metallic, float bumpScale = 0.35f, float tiling = 2.0f)
+        {
+            if (_cachedPropPBRMats.TryGetValue(key, out var cached) && cached != null) return cached;
+            Shader sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var m = new Material(sh) { name = $"M_Prop_{key}" };
+            if (!string.IsNullOrEmpty(texResourceName))
+            {
+                var alb = Resources.Load<Texture2D>($"Textures/PBR/{texResourceName}");
+                var nrm = Resources.Load<Texture2D>($"Textures/PBR/{texResourceName}_Normal");
+                if (alb != null)
+                {
+                    if (m.HasProperty("_BaseMap")) { m.SetTexture("_BaseMap", alb); m.SetTextureScale("_BaseMap", new Vector2(tiling, tiling)); }
+                    if (m.HasProperty("_MainTex")) { m.SetTexture("_MainTex", alb); m.SetTextureScale("_MainTex", new Vector2(tiling, tiling)); }
+                }
+                if (nrm != null && m.HasProperty("_BumpMap"))
+                {
+                    m.SetTexture("_BumpMap", nrm);
+                    m.SetTextureScale("_BumpMap", new Vector2(tiling, tiling));
+                    m.EnableKeyword("_NORMALMAP");
+                    if (m.HasProperty("_BumpScale")) m.SetFloat("_BumpScale", bumpScale);
+                }
+            }
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", tint);
+            if (m.HasProperty("_Color")) m.SetColor("_Color", tint);
+            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", smoothness);
+            if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", metallic);
+            _cachedPropPBRMats[key] = m;
+            return m;
+        }
+
+        private static GameObject TrySpawnBlenderProp(string resourceName, Transform parent,
+            Material defaultMat, System.Func<string, Material> resolver, Vector3 localOffset = default, float scale = 1.0f)
+        {
+            var prefab = Resources.Load<GameObject>($"Models/{resourceName}");
+            if (prefab == null) return null;
+            var inst = UnityEngine.Object.Instantiate(prefab, parent, false);
+            inst.name = resourceName;
+            inst.transform.localPosition = localOffset;
+            inst.transform.localRotation = Quaternion.identity;
+            inst.transform.localScale = Vector3.one * scale;
+            foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
+            {
+                var mat = resolver != null ? resolver(r.name) : defaultMat;
+                if (mat != null) r.sharedMaterial = mat;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            }
+            foreach (var c in inst.GetComponentsInChildren<Collider>(true))
+                DestroyCollider(c.gameObject);
+            return inst;
+        }
+
         private static GameObject CreateBespokePropVisual(ObjectDefinition def, GameObject objGo, Dictionary<string, Material> mats)
         {
             var visual = new GameObject("VisualModel");
@@ -510,7 +563,77 @@ namespace TomorrowsCrime.Procedural.Objects
                 mats.TryGetValue("UniformNavy", out glassMat);
             }
 
+            Material pbrSteel = GetPropPBRMat("BrushedSteel", "Tex_Metal_BrushedSteel", new Color(0.76f, 0.78f, 0.82f), 0.72f, 0.92f, 0.25f, 3.0f);
+            Material pbrSilver = GetPropPBRMat("PolishedSilver", "Tex_Metal_BrushedSteel", new Color(0.92f, 0.92f, 0.94f), 0.88f, 0.96f, 0.12f, 2.5f);
+            Material pbrBrass = brassMat ?? GetPropPBRMat("BrushedBrass", "Tex_Metal_BrushedSteel", new Color(0.86f, 0.70f, 0.30f), 0.74f, 0.88f, 0.18f, 2.5f);
+            Material pbrWalnut = GetPropPBRMat("WalnutWood", "Tex_Wood_ParquetHerringbone", new Color(0.32f, 0.20f, 0.12f), 0.44f, 0.02f, 0.32f, 2.2f);
+            Material pbrMahogany = GetPropPBRMat("MahoganyWood", "Tex_Wood_ParquetHerringbone", new Color(0.38f, 0.15f, 0.10f), 0.48f, 0.02f, 0.30f, 2.2f);
+            Material pbrLeather = GetPropPBRMat("LeatherDark", "Tex_Leather_Polished", new Color(0.24f, 0.14f, 0.09f), 0.54f, 0.03f, 0.42f, 3.5f);
+            Material pbrBakelite = GetPropPBRMat("BakeliteBlack", null, new Color(0.06f, 0.06f, 0.07f), 0.82f, 0.05f, 0f, 1f);
+            Material pbrVelvetRed = GetPropPBRMat("VelvetRed", "Tex_Fabric_SilkVelvet", new Color(0.46f, 0.09f, 0.12f), 0.24f, 0.0f, 0.35f, 3.0f);
+            Material pbrParchment = GetPropPBRMat("Parchment", "Tex_Fabric_CottonPoplin", new Color(0.95f, 0.92f, 0.84f), 0.18f, 0.0f, 0.16f, 4.0f);
+            Material pbrAmberGlass = GetPropPBRMat("AmberGlass", null, new Color(0.62f, 0.28f, 0.06f), 0.92f, 0.10f, 0f, 1f);
+            Material pbrWineGlass = GetPropPBRMat("WineGreenGlass", null, new Color(0.09f, 0.22f, 0.11f), 0.92f, 0.08f, 0f, 1f);
+            Material pbrCrystal = GetPropPBRMat("CrystalGlass", null, new Color(0.88f, 0.92f, 0.95f), 0.96f, 0.08f, 0f, 1f);
+            Material pbrEmeraldGlass = GetPropPBRMat("EmeraldLampGlass", null, new Color(0.06f, 0.50f, 0.24f), 0.84f, 0.05f, 0f, 1f);
+            if (pbrEmeraldGlass.HasProperty("_EmissionColor")) { pbrEmeraldGlass.EnableKeyword("_EMISSION"); pbrEmeraldGlass.SetColor("_EmissionColor", new Color(0.10f, 0.65f, 0.30f) * 1.15f); }
+            Material pbrBulb = GetPropPBRMat("WarmBulb", null, new Color(1.0f, 0.88f, 0.62f), 0.6f, 0f, 0f, 1f);
+            if (pbrBulb.HasProperty("_EmissionColor")) { pbrBulb.EnableKeyword("_EMISSION"); pbrBulb.SetColor("_EmissionColor", new Color(1.0f, 0.80f, 0.45f) * 2.4f); }
+            Material pbrCork = GetPropPBRMat("Cork", "Tex_Leather_Polished", new Color(0.62f, 0.46f, 0.28f), 0.12f, 0f, 0.45f, 6.0f);
+            Material pbrWax = GetPropPBRMat("Beeswax", null, new Color(0.95f, 0.90f, 0.78f), 0.34f, 0f, 0f, 1f);
+            Material pbrPoisonLiq = GetPropPBRMat("PoisonLiquid", null, new Color(0.32f, 0.62f, 0.14f), 0.90f, 0f, 0f, 1f);
+            Material pbrAmberLiq = GetPropPBRMat("AmberLiquor", null, new Color(0.76f, 0.36f, 0.08f), 0.92f, 0f, 0f, 1f);
+
             string id = def.ObjectId.ToLower();
+
+            // First try matching sculpted Blender 4.5.10 LTS AAA FBX asset for ZERO primitive fallbacks!
+            GameObject fbx = null;
+            if (id.Contains("cleaver"))
+                fbx = TrySpawnBlenderProp("Prop_Weapon_Cleaver_AAA", visual.transform, pbrSteel, n => n == "Cleaver_Handle" ? pbrMahogany : (n == "Cleaver_Rivets" ? pbrBrass : pbrSteel));
+            else if (id.Contains("candlestick"))
+                fbx = TrySpawnBlenderProp("Prop_Weapon_Candlestick_AAA", visual.transform, pbrBrass, n => n == "Candle_Wax" ? pbrWax : (n == "Candle_Wick" ? pbrBakelite : pbrBrass));
+            else if (id.Contains("poison") || id.Contains("vial"))
+                fbx = TrySpawnBlenderProp("Prop_Weapon_PoisonVial_AAA", visual.transform, pbrAmberGlass, n => n == "Vial_Liquid" ? pbrPoisonLiq : (n == "Vial_Cork" ? pbrCork : (n == "Vial_Label" ? pbrParchment : pbrAmberGlass)));
+            else if (id.Contains("wine") || id.Contains("bottle"))
+                fbx = TrySpawnBlenderProp("Prop_WineBottle_AAA", visual.transform, pbrWineGlass, n => n == "Bottle_Foil" ? pbrVelvetRed : (n == "Bottle_Cork" ? pbrCork : (n == "Bottle_Label" ? pbrParchment : pbrWineGlass)));
+            else if (id.Contains("wrench"))
+                fbx = TrySpawnBlenderProp("Prop_Weapon_PipeWrench_AAA", visual.transform, pbrSteel, n => n == "Wrench_Nut" ? pbrBrass : pbrSteel);
+            else if (id.Contains("letter") || id.Contains("memo") || id.Contains("sheet_music"))
+                fbx = TrySpawnBlenderProp("Prop_Evidence_Letter_AAA", visual.transform, pbrParchment, n => n == "Letter_WaxSeal" ? pbrVelvetRed : (n == "Letter_PenBrass" ? pbrBrass : (n == "Letter_PenBody" ? pbrBakelite : pbrParchment)));
+            else if (id.Contains("register") || id.Contains("ledger"))
+                fbx = TrySpawnBlenderProp("Prop_Evidence_Ledger_AAA", visual.transform, pbrMahogany, n => n == "Ledger_Pages" ? pbrParchment : (n == "Ledger_Brass" ? pbrBrass : pbrMahogany));
+            else if (id.Contains("glass") || id.Contains("tumbler"))
+                fbx = TrySpawnBlenderProp("Prop_CrystalTumbler_AAA", visual.transform, pbrCrystal, n => n == "Glass_Liquor" ? pbrAmberLiq : pbrCrystal);
+            else if (id.Contains("cigar") || id.Contains("humidor") || id.Contains("jewelry") || id.Contains("casket"))
+                fbx = TrySpawnBlenderProp("Prop_JewelryCasket_AAA", visual.transform, pbrMahogany, n => n == "Casket_Brass" ? pbrBrass : (n == "Casket_Velvet" ? pbrVelvetRed : pbrMahogany));
+            else if (id.Contains("bucket"))
+                fbx = TrySpawnBlenderProp("Prop_WashBucket_AAA", visual.transform, pbrSteel, n => pbrSteel);
+            else if (id.Contains("typewriter"))
+                fbx = TrySpawnBlenderProp("Prop_Typewriter_AAA", visual.transform, pbrBakelite, n => n == "Typewriter_Chrome" ? pbrSilver : (n == "Typewriter_Keys" ? pbrBrass : (n == "Typewriter_Paper" ? pbrParchment : pbrBakelite)));
+            else if (id.Contains("telephone"))
+                fbx = TrySpawnBlenderProp("Prop_RotaryTelephone_AAA", visual.transform, pbrBakelite, n => n == "Phone_Brass" ? pbrBrass : (n == "Phone_Dial" ? pbrParchment : pbrBakelite));
+            else if (id.Contains("alarm_clock"))
+                fbx = TrySpawnBlenderProp("Prop_AlarmClock_AAA", visual.transform, pbrBrass, n => n == "Clock_Face" ? pbrParchment : (n == "Clock_Hands" ? pbrBakelite : pbrBrass));
+            else if (id.Contains("perfume") || id.Contains("atomizer"))
+                fbx = TrySpawnBlenderProp("Prop_PerfumeAtomizer_AAA", visual.transform, pbrCrystal, n => n == "Perfume_Brass" ? pbrBrass : (n == "Perfume_Bulb" ? pbrVelvetRed : pbrCrystal));
+            else if (id.Contains("cloche"))
+                fbx = TrySpawnBlenderProp("Prop_SilverCloche_AAA", visual.transform, pbrSilver, n => pbrSilver);
+            else if (id.Contains("shaker"))
+                fbx = TrySpawnBlenderProp("Prop_CocktailShaker_AAA", visual.transform, pbrBrass, n => pbrBrass);
+            else if (id.Contains("trunk"))
+                fbx = TrySpawnBlenderProp("Prop_SteamerTrunk_AAA", visual.transform, pbrLeather, n => n == "Trunk_WoodSlats" ? pbrWalnut : (n == "Trunk_Brass" ? pbrBrass : pbrLeather));
+            else if (id.Contains("banker_lamp"))
+                fbx = TrySpawnBlenderProp("Prop_BankerLamp_AAA", visual.transform, pbrBrass, n => n == "Lamp_Shade" ? pbrEmeraldGlass : (n == "Lamp_Bulb" ? pbrBulb : pbrBrass));
+            else if (id.Contains("physician_bag"))
+                fbx = TrySpawnBlenderProp("Prop_DoctorBag_AAA", visual.transform, pbrLeather, n => n == "Bag_Brass" ? pbrBrass : pbrLeather);
+            else if (id.Contains("globe"))
+                fbx = TrySpawnBlenderProp("Prop_AntiqueGlobe_AAA", visual.transform, pbrBrass, n => n == "Globe_Wood" ? pbrWalnut : (n == "Globe_Sphere" ? pbrParchment : pbrBrass));
+            else if (id.Contains("telescope"))
+                fbx = TrySpawnBlenderProp("Prop_Telescope_AAA", visual.transform, pbrBrass, n => n == "Scope_Leather" ? pbrLeather : (n == "Scope_Lens" ? pbrCrystal : pbrBrass));
+            else if (id.Contains("chess"))
+                fbx = TrySpawnBlenderProp("Prop_ChessSet_AAA", visual.transform, pbrWalnut, n => n == "Chess_LightPieces" ? pbrParchment : (n == "Chess_DarkPieces" ? pbrBakelite : pbrWalnut));
+
+            if (fbx != null) return visual;
 
             if (id.Contains("cleaver"))
             {
@@ -738,7 +861,9 @@ namespace TomorrowsCrime.Procedural.Objects
         private static void DestroyCollider(GameObject go)
         {
             var c = go.GetComponent<Collider>();
-            if (c != null) UnityEngine.Object.DestroyImmediate(c);
+            if (c == null) return;
+            if (Application.isPlaying) UnityEngine.Object.Destroy(c);
+            else UnityEngine.Object.DestroyImmediate(c);
         }
     }
 }

@@ -1,13 +1,15 @@
 using UnityEngine;
 using TomorrowsCrime.Core;
+using TomorrowsCrime.NPC;
 using TomorrowsCrime.Simulation;
 
 namespace TomorrowsCrime.World
 {
     /// <summary>
-    /// Interactive hotel door with explicit lock and open states.
-    /// Can be opened/closed when unlocked, or unlocked via scenario events.
-    /// Resets deterministically to locked and closed on loop turnover.
+    /// Interactive hotel door with smooth physically damped hinge swing, smart push-away
+    /// opening direction, locked-door handle rattle animation, realistic latch audio,
+    /// and a Knock ([K]) interaction that alerts nearby NPCs inside the room.
+    /// Resets deterministically to locked/closed baseline on loop turnover.
     /// </summary>
     [ExecuteAlways]
     public class InteractableDoor : MonoBehaviour, IInteractable, ILoopResetReceiver
@@ -27,6 +29,15 @@ namespace TomorrowsCrime.World
         private Quaternion _closedRotation;
         private Quaternion _openRotation;
         private UnityEngine.AI.NavMeshObstacle _navObstacle;
+
+        // Smooth physical hinge animation state
+        private float _currentSwingAngle;
+        private float _targetSwingAngle;
+        private float _swingVelocity;
+        private float _swingSign = 1f;
+        private bool _pendingLatchSound;
+        private float _rattleTimer;
+        private float _knockCooldown;
 
         public Transform DoorHingeTransform
         {
@@ -78,6 +89,7 @@ namespace TomorrowsCrime.World
             get => openAngle;
             set => openAngle = value;
         }
+        public bool IsClosed => openState == DoorOpenState.Closed;
         public WorldStateRegistry WorldStateRegistryOverride { get; set; }
 
         public string InteractionPrompt
@@ -89,11 +101,11 @@ namespace TomorrowsCrime.World
                     bool hasKey = PlayerHasRequiredKey();
                     return hasKey
                         ? $"Unlock {doorDisplayName} [E] (Using Keycard)"
-                        : $"{doorDisplayName} (Locked - Requires Keycard)";
+                        : $"Try Handle: {doorDisplayName} (Locked) [E]";
                 }
                 return openState == DoorOpenState.Open
-                    ? $"Press E to close {doorDisplayName}"
-                    : $"Press E to open {doorDisplayName}";
+                    ? $"Close {doorDisplayName} [E]"
+                    : $"Open {doorDisplayName} [E]";
             }
         }
 
@@ -135,14 +147,9 @@ namespace TomorrowsCrime.World
             _closedRotation = Quaternion.identity;
             _openRotation = Quaternion.Euler(0f, openAngle, 0f);
 
-            if (doorHingeTransform != null && doorHingeTransform != transform)
-            {
-                doorHingeTransform.localRotation = (openState == DoorOpenState.Open) ? _openRotation : _closedRotation;
-            }
-            if (doorHingeRightTransform != null && doorHingeRightTransform != transform)
-            {
-                doorHingeRightTransform.localRotation = (openState == DoorOpenState.Open) ? Quaternion.Euler(0f, -openAngle, 0f) : _closedRotation;
-            }
+            _currentSwingAngle = openState == DoorOpenState.Open ? openAngle : 0f;
+            _targetSwingAngle = _currentSwingAngle;
+            ApplyHingeAngle(_currentSwingAngle);
 
             EnsureNavObstacle();
         }
@@ -152,11 +159,59 @@ namespace TomorrowsCrime.World
             RegisterWithManagers();
         }
 
+        private void Update()
+        {
+            if (!Application.isPlaying) return;
+
+            if (_knockCooldown > 0f) _knockCooldown -= Time.deltaTime;
+
+            bool needsUpdate = Mathf.Abs(_currentSwingAngle - _targetSwingAngle) > 0.05f || _rattleTimer > 0f;
+            if (!needsUpdate) return;
+
+            // Smooth spring-damped hinge swing (realistic inertia & gentle deceleration)
+            float smoothTime = openState == DoorOpenState.Open ? 0.19f : 0.16f;
+            _currentSwingAngle = Mathf.SmoothDamp(_currentSwingAngle, _targetSwingAngle, ref _swingVelocity, smoothTime, 320f, Time.deltaTime);
+
+            float rattleOffset = 0f;
+            if (_rattleTimer > 0f)
+            {
+                _rattleTimer = Mathf.Max(0f, _rattleTimer - Time.deltaTime);
+                float norm = _rattleTimer / 0.32f;
+                rattleOffset = Mathf.Sin(norm * Mathf.PI * 6f) * 2.1f * norm;
+            }
+
+            if (Mathf.Abs(_currentSwingAngle - _targetSwingAngle) <= 0.25f)
+            {
+                _currentSwingAngle = _targetSwingAngle;
+                _swingVelocity = 0f;
+                if (_pendingLatchSound && openState == DoorOpenState.Closed)
+                {
+                    _pendingLatchSound = false;
+                    TomorrowsCrime.Audio.AudioManager.Instance?.PlayDoorLatchClose();
+                }
+            }
+
+            ApplyHingeAngle(_currentSwingAngle + rattleOffset);
+        }
+
+        private void ApplyHingeAngle(float angleDeg)
+        {
+            if (doorHingeTransform != null && doorHingeTransform != transform)
+            {
+                doorHingeTransform.localRotation = Quaternion.Euler(0f, angleDeg, 0f);
+            }
+            if (doorHingeRightTransform != null && doorHingeRightTransform != transform)
+            {
+                doorHingeRightTransform.localRotation = Quaternion.Euler(0f, -angleDeg, 0f);
+            }
+        }
+
         private void RegisterWithManagers()
         {
             if (WorldStateManager.Instance != null && !WorldStateManager.Instance.Registry.HasEntry(doorId))
             {
-                WorldStateManager.Instance.Registry.RegisterEntry(doorId, DoorLockState.Locked);
+                var initialLock = string.IsNullOrEmpty(requiredKeyId) ? DoorLockState.Unlocked : lockState;
+                WorldStateManager.Instance.Registry.RegisterEntry(doorId, initialLock);
             }
 
             if (SimulationManager.Instance != null)
@@ -171,36 +226,97 @@ namespace TomorrowsCrime.World
             {
                 if (PlayerHasRequiredKey())
                 {
+                    SetSwingDirectionFromInteractor(interactor);
                     UnlockAndOpen();
-                    TomorrowsCrime.Audio.AudioManager.Instance?.PlayLockClick();
-                    TomorrowsCrime.Audio.AudioManager.Instance?.PlayDoorCreak();
                     TomorrowsCrime.UI.Core.UIManager.Instance?.ShowToast("DOOR UNLOCKED", $"{doorDisplayName} unlocked using keycard.", TomorrowsCrime.UI.Styling.UITheme.StatusSuccess);
                     return;
                 }
                 else
                 {
+                    _rattleTimer = 0.32f;
                     Debug.Log($"[InteractableDoor] {doorDisplayName} is locked. Keycard '{requiredKeyId}' required.");
-                    TomorrowsCrime.Audio.AudioManager.Instance?.PlayLockClick();
-                    TomorrowsCrime.UI.Core.UIManager.Instance?.ShowToast("DOOR LOCKED", $"{doorDisplayName} is secured with an electronic deadbolt. Find the room keycard.", TomorrowsCrime.UI.Styling.UITheme.StatusAmber);
+                    TomorrowsCrime.Audio.AudioManager.Instance?.PlayLockedDoorRattle();
+                    TomorrowsCrime.UI.Core.UIManager.Instance?.ShowToast("DOOR LOCKED", $"{doorDisplayName} is bolted shut. Find its keycard or press [K] to knock.", TomorrowsCrime.UI.Styling.UITheme.StatusAmber);
                     return;
                 }
             }
 
+            if (openState == DoorOpenState.Closed)
+            {
+                SetSwingDirectionFromInteractor(interactor);
+            }
             ToggleOpen();
+        }
+
+        /// <summary>
+        /// Knocks realistically three times on a closed door and alerts any nearby NPC on the other side.
+        /// </summary>
+        public void Knock(GameObject knocker)
+        {
+            if (_knockCooldown > 0f || openState != DoorOpenState.Closed) return;
+            _knockCooldown = 1.15f;
+            _rattleTimer = 0.24f;
+
+            TomorrowsCrime.Audio.AudioManager.Instance?.PlayDoorKnock();
+
+            // Check if any NPC is within hearing distance on the same floor
+            NPCController nearestNpc = null;
+            float bestDist = 8.5f;
+            var allNpcs = Object.FindObjectsByType<NPCController>();
+            foreach (var npc in allNpcs)
+            {
+                if (npc == null) continue;
+                if (Mathf.Abs(npc.transform.position.y - transform.position.y) > 2.2f) continue;
+                float d = Vector3.Distance(npc.transform.position, transform.position);
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    nearestNpc = npc;
+                }
+            }
+
+            if (nearestNpc != null)
+            {
+                var anim = nearestNpc.GetComponent<NPCProceduralAnimator>();
+                anim?.AttendToPoint(transform.position, 4.5f);
+
+                string response = lockState == DoorLockState.Locked
+                    ? $"Muffled footsteps pause behind {doorDisplayName} — {nearestNpc.CharacterDisplayName} is nearby."
+                    : $"Someone stirs inside {doorDisplayName}. The door is unlocked.";
+                TomorrowsCrime.UI.Core.UIManager.Instance?.ShowToast("DOOR KNOCK", response, TomorrowsCrime.UI.Styling.UITheme.BrassHighlight);
+            }
+            else
+            {
+                TomorrowsCrime.UI.Core.UIManager.Instance?.ShowToast("DOOR KNOCK", $"No answer from behind {doorDisplayName}.", TomorrowsCrime.UI.Styling.UITheme.TextMuted);
+            }
+        }
+
+        private void SetSwingDirectionFromInteractor(GameObject interactor)
+        {
+            // Double doors always open symmetrically along configured openAngle
+            if (doorHingeRightTransform != null || interactor == null)
+            {
+                _swingSign = 1f;
+                return;
+            }
+
+            Vector3 toInteractor = interactor.transform.position - transform.position;
+            float side = Vector3.Dot(transform.forward, toInteractor);
+            // Push cleanly away from whichever side the detective approaches from
+            _swingSign = side >= 0f ? -1f : 1f;
         }
 
         public void UnlockAndOpen()
         {
             lockState = DoorLockState.Unlocked;
             openState = DoorOpenState.Open;
+            _targetSwingAngle = openAngle * _swingSign;
+            _pendingLatchSound = false;
 
-            if (doorHingeTransform != null && doorHingeTransform != transform)
+            if (!Application.isPlaying)
             {
-                doorHingeTransform.localRotation = _openRotation;
-            }
-            if (doorHingeRightTransform != null && doorHingeRightTransform != transform)
-            {
-                doorHingeRightTransform.localRotation = Quaternion.Euler(0f, -openAngle, 0f);
+                _currentSwingAngle = openAngle;
+                ApplyHingeAngle(_currentSwingAngle);
             }
 
             if (_navObstacle != null)
@@ -208,27 +324,52 @@ namespace TomorrowsCrime.World
                 _navObstacle.enabled = false;
             }
 
-            if (WorldStateManager.Instance != null)
+            if (WorldStateManager.Instance != null && WorldStateManager.Instance.Registry.HasEntry(doorId))
             {
                 WorldStateManager.Instance.Registry.SetState(doorId, DoorLockState.Unlocked);
             }
 
             TomorrowsCrime.Audio.AudioManager.Instance?.PlayLockClick();
             TomorrowsCrime.Audio.AudioManager.Instance?.PlayDoorCreak();
-            Debug.Log($"[InteractableDoor] {doorDisplayName} unlocked and opened by scenario event.");
+            Debug.Log($"[InteractableDoor] {doorDisplayName} unlocked and opened.");
+        }
+
+        public void LockAndClose()
+        {
+            lockState = DoorLockState.Locked;
+            openState = DoorOpenState.Closed;
+            _targetSwingAngle = 0f;
+            _pendingLatchSound = Application.isPlaying;
+
+            if (!Application.isPlaying)
+            {
+                _currentSwingAngle = 0f;
+                ApplyHingeAngle(0f);
+            }
+
+            if (_navObstacle != null)
+            {
+                _navObstacle.enabled = true;
+            }
+
+            if (WorldStateManager.Instance != null && WorldStateManager.Instance.Registry.HasEntry(doorId))
+            {
+                WorldStateManager.Instance.Registry.SetState(doorId, DoorLockState.Locked);
+            }
         }
 
         public void ToggleOpen()
         {
             openState = openState == DoorOpenState.Closed ? DoorOpenState.Open : DoorOpenState.Closed;
-            if (doorHingeTransform != null && doorHingeTransform != transform)
+            _targetSwingAngle = openState == DoorOpenState.Open ? (openAngle * _swingSign) : 0f;
+            _pendingLatchSound = Application.isPlaying && openState == DoorOpenState.Closed;
+
+            if (!Application.isPlaying)
             {
-                doorHingeTransform.localRotation = openState == DoorOpenState.Open ? _openRotation : _closedRotation;
+                _currentSwingAngle = _targetSwingAngle;
+                ApplyHingeAngle(_currentSwingAngle);
             }
-            if (doorHingeRightTransform != null && doorHingeRightTransform != transform)
-            {
-                doorHingeRightTransform.localRotation = openState == DoorOpenState.Open ? Quaternion.Euler(0f, -openAngle, 0f) : _closedRotation;
-            }
+
             if (_navObstacle != null)
             {
                 _navObstacle.enabled = (openState == DoorOpenState.Closed);
@@ -238,13 +379,18 @@ namespace TomorrowsCrime.World
 
         public void OnLoopReset()
         {
+            _swingSign = 1f;
+            _swingVelocity = 0f;
+            _rattleTimer = 0f;
+            _pendingLatchSound = false;
+
             if (string.IsNullOrEmpty(requiredKeyId))
             {
-                // Naturally unlocked door restores to closed inside its frame
                 lockState = DoorLockState.Unlocked;
                 openState = DoorOpenState.Closed;
-                if (doorHingeTransform != null && doorHingeTransform != transform) doorHingeTransform.localRotation = _closedRotation;
-                if (doorHingeRightTransform != null && doorHingeRightTransform != transform) doorHingeRightTransform.localRotation = _closedRotation;
+                _currentSwingAngle = 0f;
+                _targetSwingAngle = 0f;
+                ApplyHingeAngle(0f);
                 if (_navObstacle != null) _navObstacle.enabled = true;
                 if (WorldStateManager.Instance != null && WorldStateManager.Instance.Registry.HasEntry(doorId))
                 {
@@ -255,15 +401,9 @@ namespace TomorrowsCrime.World
             {
                 lockState = DoorLockState.Locked;
                 openState = DoorOpenState.Closed;
-
-                if (doorHingeTransform != null && doorHingeTransform != transform)
-                {
-                    doorHingeTransform.localRotation = _closedRotation;
-                }
-                if (doorHingeRightTransform != null && doorHingeRightTransform != transform)
-                {
-                    doorHingeRightTransform.localRotation = _closedRotation;
-                }
+                _currentSwingAngle = 0f;
+                _targetSwingAngle = 0f;
+                ApplyHingeAngle(0f);
                 if (_navObstacle != null) _navObstacle.enabled = true;
 
                 if (WorldStateManager.Instance != null && WorldStateManager.Instance.Registry.HasEntry(doorId))

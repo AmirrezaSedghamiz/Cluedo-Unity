@@ -59,7 +59,7 @@ namespace TomorrowsCrime.Procedural.Hotel
                 // Strip any child colliders so the master BoxCollider handles raycasts cleanly
                 foreach (var c in visual.GetComponentsInChildren<Collider>(true))
                 {
-                    Object.DestroyImmediate(c);
+                    DestroySafe(c);
                 }
             }
             else
@@ -70,116 +70,297 @@ namespace TomorrowsCrime.Procedural.Hotel
                 fallbackBody.transform.localPosition = new Vector3(0f, 0.18f, 0f);
                 fallbackBody.transform.localScale = new Vector3(0.65f, 0.30f, 1.75f);
                 var col = fallbackBody.GetComponent<Collider>();
-                if (col != null) Object.DestroyImmediate(col);
+                if (col != null) DestroySafe(col);
             }
 
             // Inspectable evidence on the Victim's Body
             var bodyEvidence = ScriptableObject.CreateInstance<EvidenceDefinition>();
             bodyEvidence.Initialize(
-                "evidence_victim_body",
-                $"Victim Body: {truth.VictimName}",
-                "Forensics",
-                $"The body of {truth.VictimName} discovered in {truth.CrimeSceneRoomId}.",
-                $"Coroner inspection of {truth.VictimName}: Cause of death consistent with {truth.Method}. {truth.CrimeSummary} Estimated time of death: ~{(int)(truth.MurderTimestamp / 60f):D2}:{(int)(truth.MurderTimestamp % 60f):D2} into the evening."
+                id: "evidence_victim_body",
+                name: $"Victim Body: {truth.VictimName}",
+                shortDesc: $"The body of {truth.VictimName} discovered in {truth.CrimeSceneRoomId}.",
+                detailedText: $"Coroner inspection of {truth.VictimName}: Cause of death consistent with {truth.Method}. {truth.CrimeSummary} Estimated time of death: ~{(int)(truth.MurderTimestamp / 60f):D2}:{(int)(truth.MurderTimestamp % 60f):D2} into the evening.",
+                cat: "Forensics"
             );
             var bodyInspectable = bodyHolder.AddComponent<InspectableEvidence>();
             bodyInspectable.Definition = bodyEvidence;
 
-            // 2. Method-Specific Forensic Trace beside the body
-            var traceGo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            // 2. Method-Specific Organic Forensic Trace Splatter beside the body (flush quad with procedural splatter texture)
+            bool isPoison = truth.Method == MurderMethod.PoisonTincture;
+            var traceGo = GameObject.CreatePrimitive(PrimitiveType.Quad);
             traceGo.name = "CrimeScene_ForensicTrace";
             traceGo.transform.SetParent(sceneRoot.transform, false);
-            traceGo.transform.localPosition = new Vector3(0.65f, 0.015f, 0.35f);
-            traceGo.transform.localScale = new Vector3(0.55f, 0.015f, 0.55f);
+            traceGo.transform.localPosition = new Vector3(0.68f, 0.012f, 0.35f);
+            traceGo.transform.localRotation = Quaternion.Euler(90f, 18f, 0f);
+            traceGo.transform.localScale = new Vector3(0.95f, 0.85f, 1f);
             var traceRend = traceGo.GetComponent<Renderer>();
+            Material splatterMat = CreateOrganicSplatterMaterial(isPoison);
             if (traceRend != null)
             {
-                traceRend.sharedMaterial = truth.Method == MurderMethod.PoisonTincture ? amberMat : crimsonMat;
+                traceRend.sharedMaterial = splatterMat;
+                traceRend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            // Layered secondary satellite splatter decals flush on floor (distinct Y offsets prevent Z-fighting)
+            Vector3[] satOffsets = { new Vector3(1.18f, 0.011f, 0.62f), new Vector3(0.32f, 0.013f, 0.72f) };
+            float[] satYaws = { 112f, -48f };
+            float[] satScales = { 0.44f, 0.34f };
+            for (int s = 0; s < satOffsets.Length; s++)
+            {
+                var sat = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                sat.name = $"CrimeScene_ForensicSatellite_{s + 1}";
+                sat.transform.SetParent(sceneRoot.transform, false);
+                sat.transform.localPosition = satOffsets[s];
+                sat.transform.localRotation = Quaternion.Euler(90f, satYaws[s], 0f);
+                sat.transform.localScale = new Vector3(satScales[s], satScales[s] * 0.88f, 1f);
+                var sr = sat.GetComponent<Renderer>();
+                if (sr != null) { sr.sharedMaterial = splatterMat; sr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; }
+                var sc = sat.GetComponent<Collider>();
+                if (sc != null) DestroySafe(sc);
+            }
+            var traceCol = traceGo.GetComponent<BoxCollider>();
+            if (traceCol == null)
+            {
+                var qCol = traceGo.GetComponent<Collider>();
+                if (qCol != null) DestroySafe(qCol);
+                var bc = traceGo.AddComponent<BoxCollider>();
+                bc.size = new Vector3(0.9f, 0.9f, 0.12f);
+                bc.isTrigger = false;
             }
 
             var traceEvidence = ScriptableObject.CreateInstance<EvidenceDefinition>();
             traceEvidence.Initialize(
-                "evidence_forensic_trace",
-                "Forensic Trace Sample",
-                "Forensics",
-                "Physical residue collected beside the victim's body.",
-                $"Forensic Detail: {truth.CrimeSummary} Weapon Match: {truth.WeaponForensicNote}"
+                id: "evidence_forensic_trace",
+                name: "Forensic Trace Sample",
+                shortDesc: "Physical residue collected beside the victim's body.",
+                detailedText: $"Forensic Detail: {truth.CrimeSummary} Weapon Match: {truth.WeaponForensicNote}",
+                cat: "Forensics"
             );
             var traceInspectable = traceGo.AddComponent<InspectableEvidence>();
             traceInspectable.Definition = traceEvidence;
 
-            // 3. Coroner's Preliminary Clipboard beside the body
-            var clipboardGo = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            clipboardGo.name = "CrimeScene_CoronerClipboard";
-            clipboardGo.transform.SetParent(sceneRoot.transform, false);
-            clipboardGo.transform.localPosition = new Vector3(-0.75f, 0.04f, -0.35f);
-            clipboardGo.transform.localRotation = Quaternion.Euler(0f, 25f, 0f);
-            clipboardGo.transform.localScale = new Vector3(0.32f, 0.04f, 0.44f);
-            if (clipboardGo.GetComponent<Renderer>() != null && walnutMat != null)
+            // 3. Coroner's Preliminary Clipboard beside the body (Sculpted Blender FBX)
+            GameObject clipboardGo;
+            var clipPrefab = Resources.Load<GameObject>("Models/Prop_Clipboard_AAA");
+            if (clipPrefab != null)
             {
-                clipboardGo.GetComponent<Renderer>().sharedMaterial = walnutMat;
+                clipboardGo = Object.Instantiate(clipPrefab, sceneRoot.transform, false);
+                clipboardGo.name = "CrimeScene_CoronerClipboard";
+                clipboardGo.transform.localPosition = new Vector3(-0.75f, 0.01f, -0.35f);
+                clipboardGo.transform.localRotation = Quaternion.Euler(0f, 25f, 0f);
+                clipboardGo.transform.localScale = Vector3.one * 1.18f;
+                foreach (var r in clipboardGo.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (r.name == "Clip_Paper" && paperMat != null) r.sharedMaterial = paperMat;
+                    else if (r.name == "Clip_Brass" && brassMat != null) r.sharedMaterial = brassMat;
+                    else if (walnutMat != null) r.sharedMaterial = walnutMat;
+                }
+                foreach (var c in clipboardGo.GetComponentsInChildren<Collider>(true)) DestroySafe(c);
+                var cbc = clipboardGo.AddComponent<BoxCollider>();
+                cbc.center = new Vector3(0f, 0.02f, 0f);
+                cbc.size = new Vector3(0.30f, 0.06f, 0.40f);
             }
+            else
+            {
+                clipboardGo = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                clipboardGo.name = "CrimeScene_CoronerClipboard";
+                clipboardGo.transform.SetParent(sceneRoot.transform, false);
+                clipboardGo.transform.localPosition = new Vector3(-0.75f, 0.04f, -0.35f);
+                clipboardGo.transform.localRotation = Quaternion.Euler(0f, 25f, 0f);
+                clipboardGo.transform.localScale = new Vector3(0.32f, 0.04f, 0.44f);
+                if (clipboardGo.GetComponent<Renderer>() != null && walnutMat != null)
+                {
+                    clipboardGo.GetComponent<Renderer>().sharedMaterial = walnutMat;
+                }
 
-            var sheet = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            sheet.name = "Clipboard_Paper";
-            sheet.transform.SetParent(clipboardGo.transform, false);
-            sheet.transform.localPosition = new Vector3(0f, 0.6f, 0f);
-            sheet.transform.localScale = new Vector3(0.85f, 0.3f, 0.85f);
-            if (sheet.GetComponent<Renderer>() != null && paperMat != null)
-            {
-                sheet.GetComponent<Renderer>().sharedMaterial = paperMat;
+                var sheet = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                sheet.name = "Clipboard_Paper";
+                sheet.transform.SetParent(clipboardGo.transform, false);
+                sheet.transform.localPosition = new Vector3(0f, 0.6f, 0f);
+                sheet.transform.localScale = new Vector3(0.85f, 0.3f, 0.85f);
+                if (sheet.GetComponent<Renderer>() != null && paperMat != null)
+                {
+                    sheet.GetComponent<Renderer>().sharedMaterial = paperMat;
+                }
+                var sheetCol = sheet.GetComponent<Collider>();
+                if (sheetCol != null) DestroySafe(sheetCol);
             }
-            var sheetCol = sheet.GetComponent<Collider>();
-            if (sheetCol != null) Object.DestroyImmediate(sheetCol);
 
             var clipboardEvidence = ScriptableObject.CreateInstance<EvidenceDefinition>();
             clipboardEvidence.Initialize(
-                "evidence_coroner_briefing",
-                "Coroner's Preliminary Report",
-                "Documents",
-                $"Preliminary scene notes for {truth.CaseTitle}.",
-                $"Preliminary Report ({truth.CaseTitle}): Victim {truth.VictimName} found in {truth.CrimeSceneRoomId}. Method: {truth.Method}. Key/Access required for room: {truth.RequiredAccessKeyId}. Officers on scene are conducting perimeter interviews."
+                id: "evidence_coroner_briefing",
+                name: "Coroner's Preliminary Report",
+                shortDesc: $"Preliminary scene notes for {truth.CaseTitle}.",
+                detailedText: $"Preliminary Report ({truth.CaseTitle}): Victim {truth.VictimName} found in {truth.CrimeSceneRoomId}. Method: {truth.Method}. Key/Access required for room: {truth.RequiredAccessKeyId}. Officers on scene are conducting perimeter interviews.",
+                cat: "Documents"
             );
             var clipboardInspectable = clipboardGo.AddComponent<InspectableEvidence>();
             clipboardInspectable.Definition = clipboardEvidence;
 
-            // 4. Four Yellow/Brass Forensic Evidence Marker Cones around perimeter
+            // 4. Four Numbered Yellow A-Frame Forensic Evidence Tent Markers around perimeter
             Vector3[] markerOffsets =
             {
-                new Vector3(-0.95f, 0.12f, 0.95f),
-                new Vector3(0.95f, 0.12f, 0.95f),
-                new Vector3(-0.95f, 0.12f, -0.95f),
-                new Vector3(0.95f, 0.12f, -0.95f)
+                new Vector3(-0.98f, 0.0f, 0.98f),
+                new Vector3(0.98f, 0.0f, 0.98f),
+                new Vector3(-0.98f, 0.0f, -0.98f),
+                new Vector3(0.98f, 0.0f, -0.98f)
             };
+            float[] markerYaws = { 135f, -135f, 45f, -45f };
 
             for (int i = 0; i < markerOffsets.Length; i++)
             {
-                var marker = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                marker.name = $"Evidence_Marker_{i + 1}";
-                marker.transform.SetParent(sceneRoot.transform, false);
-                marker.transform.localPosition = markerOffsets[i];
-                marker.transform.localRotation = Quaternion.Euler(0f, 45f, 0f);
-                marker.transform.localScale = new Vector3(0.16f, 0.24f, 0.16f);
-                if (marker.GetComponent<Renderer>() != null && brassMat != null)
+                var tent = new GameObject($"Evidence_Marker_{i + 1}");
+                tent.transform.SetParent(sceneRoot.transform, false);
+                tent.transform.localPosition = markerOffsets[i];
+                tent.transform.localRotation = Quaternion.Euler(0f, markerYaws[i], 0f);
+                Material markerMat = CreateNumberedMarkerMaterial(i + 1);
+
+                for (int side = -1; side <= 1; side += 2)
                 {
-                    marker.GetComponent<Renderer>().sharedMaterial = brassMat;
+                    var face = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                    face.name = side < 0 ? "Tent_Front" : "Tent_Back";
+                    face.transform.SetParent(tent.transform, false);
+                    face.transform.localPosition = new Vector3(0f, 0.095f, side * 0.036f);
+                    face.transform.localRotation = Quaternion.Euler(side * 22f, side < 0 ? 0f : 180f, 0f);
+                    face.transform.localScale = new Vector3(0.16f, 0.21f, 1f);
+                    var fr = face.GetComponent<Renderer>();
+                    if (fr != null) { fr.sharedMaterial = markerMat; fr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; }
+                    var fc = face.GetComponent<Collider>();
+                    if (fc != null) DestroySafe(fc);
                 }
-                var mCol = marker.GetComponent<Collider>();
-                if (mCol != null) Object.DestroyImmediate(mCol);
             }
 
-            // 5. Overhead soft spotlight illuminating the crime scene
+            // 5. True overhead forensic SPOT light (1 shadow face instead of 6 Point cubemap faces -> crisp pool & zero shadow atlas overflow!)
             var lightGo = new GameObject("CrimeScene_Spotlight");
             lightGo.transform.SetParent(sceneRoot.transform, false);
-            lightGo.transform.localPosition = new Vector3(0f, 3.2f, 0f);
+            lightGo.transform.localPosition = new Vector3(0f, 3.25f, 0f);
+            lightGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             var spot = lightGo.AddComponent<Light>();
-            spot.type = LightType.Point;
-            spot.color = new Color(1.0f, 0.92f, 0.78f);
-            spot.intensity = 2.6f;
-            spot.range = 7.5f;
+            spot.type = LightType.Spot;
+            spot.spotAngle = 96f;
+            spot.innerSpotAngle = 52f;
+            spot.color = new Color(1.0f, 0.93f, 0.80f);
+            spot.intensity = 16.0f;
+            spot.range = 9.0f;
+            spot.shadows = LightShadows.Soft;
+            spot.shadowStrength = 0.78f;
 
             Debug.Log($"[CrimeSceneBuilder] Built crime scene for '{truth.CaseTitle}' in '{truth.CrimeSceneRoomId}' at {bodyPos}.");
             return sceneRoot;
+        }
+
+        private static Material CreateOrganicSplatterMaterial(bool isPoison)
+        {
+            string resPrefix = isPoison ? "Textures/PBR/Tex_Poison_Splatter" : "Textures/PBR/Tex_Blood_Splatter";
+            Texture2D tex = Resources.Load<Texture2D>(resPrefix);
+            Texture2D nrm = Resources.Load<Texture2D>($"{resPrefix}_Normal");
+
+            if (tex == null)
+            {
+                const int size = 256;
+                tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+                tex.wrapMode = TextureWrapMode.Clamp;
+                var rng = new System.Random(isPoison ? 7711 : 1928);
+                var droplets = new Vector3[18];
+                for (int d = 0; d < droplets.Length; d++)
+                {
+                    float ang = (float)rng.NextDouble() * Mathf.PI * 2f;
+                    float dist = 0.14f + (float)rng.NextDouble() * 0.58f;
+                    droplets[d] = new Vector3(Mathf.Cos(ang) * dist, Mathf.Sin(ang) * dist, 0.03f + (float)rng.NextDouble() * 0.08f);
+                }
+
+                Color baseCol = isPoison ? new Color(0.42f, 0.54f, 0.12f) : new Color(0.28f, 0.015f, 0.018f);
+                Color edgeCol = isPoison ? new Color(0.18f, 0.24f, 0.05f) : new Color(0.08f, 0.005f, 0.007f);
+
+                for (int y = 0; y < size; y++)
+                {
+                    for (int x = 0; x < size; x++)
+                    {
+                        float u = (x / (float)(size - 1)) * 2f - 1f;
+                        float v = (y / (float)(size - 1)) * 2f - 1f;
+                        float r = Mathf.Sqrt(u * u + v * v);
+                        float n = Mathf.PerlinNoise(u * 2.8f + 5.1f, v * 2.8f + 3.7f);
+                        float mainAlpha = Mathf.Clamp01((0.50f + (n - 0.5f) * 0.34f - r) * 16f);
+
+                        float dropAlpha = 0f;
+                        for (int d = 0; d < droplets.Length; d++)
+                        {
+                            float du = u - droplets[d].x;
+                            float dv = v - droplets[d].y;
+                            float dr = Mathf.Sqrt(du * du + dv * dv);
+                            float da = Mathf.Clamp01((droplets[d].z - dr) * 30f);
+                            if (da > dropAlpha) dropAlpha = da;
+                        }
+
+                        float alpha = Mathf.Max(mainAlpha, dropAlpha);
+                        Color c = Color.Lerp(edgeCol, baseCol, Mathf.Clamp01(1f - r * 1.15f));
+                        c.a = alpha * (isPoison ? 0.84f : 0.94f);
+                        tex.SetPixel(x, y, c);
+                    }
+                }
+                tex.Apply();
+            }
+
+            Shader sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var mat = new Material(sh) { name = isPoison ? "M_ForensicPoisonSpill" : "M_ForensicBloodSplatter" };
+            if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
+            if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
+            if (nrm != null && mat.HasProperty("_BumpMap"))
+            {
+                mat.SetTexture("_BumpMap", nrm);
+                mat.EnableKeyword("_NORMALMAP");
+                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 0.45f);
+            }
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", isPoison ? 0.86f : 0.84f);
+            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            mat.SetInt("_ZWrite", 0);
+            mat.renderQueue = 3000;
+            return mat;
+        }
+
+        private static Material CreateNumberedMarkerMaterial(int number)
+        {
+            const int w = 64, h = 64;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            Color yellow = new Color(0.95f, 0.76f, 0.14f);
+            Color ink = new Color(0.08f, 0.08f, 0.09f);
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    bool border = x < 3 || x >= w - 3 || y < 3 || y >= h - 3;
+                    tex.SetPixel(x, y, border ? ink : yellow);
+                }
+            }
+            // Crisp 5x7 pixel bitmap digits for 1, 2, 3, 4
+            string[] glyph = number switch
+            {
+                1 => new[] { "..X..", ".XX..", "..X..", "..X..", "..X..", "..X..", ".XXX." },
+                2 => new[] { ".XXX.", "X...X", "....X", "..XX.", ".X...", "X....", "XXXXX" },
+                3 => new[] { ".XXX.", "X...X", "....X", "..XX.", "....X", "X...X", ".XXX." },
+                _ => new[] { "...X.", "..XX.", ".X.X.", "X..X.", "XXXXX", "...X.", "...X." }
+            };
+            int cell = 5;
+            int ox = (w - 5 * cell) / 2;
+            int oy = (h - 7 * cell) / 2;
+            for (int r = 0; r < 7; r++)
+                for (int c = 0; c < 5; c++)
+                    if (glyph[6 - r][c] == 'X')
+                        for (int dy = 0; dy < cell; dy++)
+                            for (int dx = 0; dx < cell; dx++)
+                                tex.SetPixel(ox + c * cell + dx, oy + r * cell + dy, ink);
+            tex.Apply();
+
+            Shader sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var mat = new Material(sh) { name = $"M_ForensicMarker_{number}" };
+            if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
+            if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.35f);
+            return mat;
         }
 
         /// <summary>
@@ -210,6 +391,10 @@ namespace TomorrowsCrime.Procedural.Hotel
                     {
                         door.NavObstacle.enabled = false;
                     }
+                    if (WorldStateManager.Instance != null && WorldStateManager.Instance.Registry.HasEntry(door.DoorId))
+                    {
+                        WorldStateManager.Instance.Registry.SetState(door.DoorId, DoorLockState.Unlocked);
+                    }
                 }
             }
         }
@@ -226,37 +411,44 @@ namespace TomorrowsCrime.Procedural.Hotel
 
             var dispatchDef = ScriptableObject.CreateInstance<EvidenceDefinition>();
             dispatchDef.Initialize(
-                "evidence_police_dispatch",
-                $"Police Dispatch: {truth.VictimName}",
-                "Documents",
-                $"Initial dispatch log for '{truth.CaseTitle}' in {truth.CrimeSceneRoomId}.",
-                $"CASE BRIEFING: {truth.CaseTitle}\n" +
+                id: "evidence_police_dispatch",
+                name: $"Police Dispatch: {truth.VictimName}",
+                shortDesc: $"Initial dispatch log for '{truth.CaseTitle}' in {truth.CrimeSceneRoomId}.",
+                detailedText: $"CASE BRIEFING: {truth.CaseTitle}\n" +
                 $"VICTIM: {truth.VictimName}\n" +
                 $"LOCATION: {truth.CrimeSceneRoomId}\n" +
                 $"PRELIMINARY METHOD: {truth.Method}\n" +
                 $"SCENE NOTES: {truth.CrimeSummary}\n" +
-                $"OBJECTIVE: Examine the body, question the officers on scene and hotel suspects, and submit your accusation within 20 minutes."
+                $"OBJECTIVE: Examine the body, question the officers on scene and hotel suspects, and submit your accusation within 20 minutes.",
+                cat: "Documents"
             );
             knowledge.DiscoverEvidence(dispatchDef, 1, 0f);
 
             var bodyFactsDef = ScriptableObject.CreateInstance<EvidenceDefinition>();
             bodyFactsDef.Initialize(
-                "evidence_initial_forensics",
-                "Initial Forensics: Time & Access",
-                "Forensics",
-                $"Crime occurred around {(int)(truth.MurderTimestamp / 60f):D2}:{(int)(truth.MurderTimestamp % 60f):D2}; room required '{truth.RequiredAccessKeyId}'.",
-                $"Preliminary forensics confirm {truth.VictimName} was killed in {truth.CrimeSceneRoomId}. " +
-                $"Entry required access key '{truth.RequiredAccessKeyId}'. Three police officers are currently securing the scene."
+                id: "evidence_initial_forensics",
+                name: "Initial Forensics: Time & Access",
+                shortDesc: $"Crime occurred around {(int)(truth.MurderTimestamp / 60f):D2}:{(int)(truth.MurderTimestamp % 60f):D2}; room required '{truth.RequiredAccessKeyId}'.",
+                detailedText: $"Preliminary forensics confirm {truth.VictimName} was killed in {truth.CrimeSceneRoomId}. " +
+                $"Entry required access key '{truth.RequiredAccessKeyId}'. Three police officers are currently securing the scene.",
+                cat: "Forensics"
             );
             knowledge.DiscoverEvidence(bodyFactsDef, 1, 0f);
 
             knowledge.RecordObservation(
-                "obs_crime_scene_arrival",
-                $"Arrived at {truth.CrimeSceneRoomId}. Victim {truth.VictimName} found deceased ({truth.Method}). Police perimeter established.",
-                1,
-                0f,
-                "Detective Arrival"
+                observationId: "obs_crime_scene_arrival",
+                description: $"Arrived at {truth.CrimeSceneRoomId}. Victim {truth.VictimName} found deceased ({truth.Method}). Police perimeter established.",
+                loopIndex: 1,
+                simTime: 0f,
+                sourceOrSubject: "Detective Arrival"
             );
+        }
+
+        private static void DestroySafe(Object obj)
+        {
+            if (obj == null) return;
+            if (Application.isPlaying) Object.Destroy(obj);
+            else Object.DestroyImmediate(obj);
         }
 
         private static Material GetMat(Dictionary<string, Material> mats, string key, Color fallback)
