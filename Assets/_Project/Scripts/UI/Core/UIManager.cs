@@ -23,14 +23,73 @@ namespace TomorrowsCrime.UI.Core
     /// and player input coordination.
     /// Ensures modal views do not leak inputs into first-person gameplay.
     /// </summary>
+    [DefaultExecutionOrder(-90)]
     public class UIManager : MonoBehaviour, ILoopResetReceiver
     {
         private static UIManager _instance;
         public static UIManager Instance => _instance;
 
+        private static readonly HashSet<string> _worldRenderSuppressionReasons = new();
+        private static Camera _suppressedWorldCamera;
+        private static int _savedWorldCullingMask = ~0;
+        private static CameraClearFlags _savedWorldClearFlags = CameraClearFlags.Skybox;
+        private static Color _savedWorldBgColor = Color.black;
+
+        public static bool IsWorldRenderingSuppressed => _worldRenderSuppressionReasons.Count > 0;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticCameraGate()
+        {
+            _worldRenderSuppressionReasons.Clear();
+            _suppressedWorldCamera = null;
+            _savedWorldCullingMask = ~0;
+            _savedWorldClearFlags = CameraClearFlags.Skybox;
+            _savedWorldBgColor = Color.black;
+        }
+
+        public static void SetWorldRenderingSuppressed(string reason, bool suppressed)
+        {
+            if (string.IsNullOrEmpty(reason)) return;
+
+            if (suppressed)
+            {
+                _worldRenderSuppressionReasons.Add(reason);
+                EnsureWorldCameraSuppressed();
+            }
+            else
+            {
+                _worldRenderSuppressionReasons.Remove(reason);
+                if (_worldRenderSuppressionReasons.Count == 0 && _suppressedWorldCamera != null)
+                {
+                    _suppressedWorldCamera.cullingMask = _savedWorldCullingMask;
+                    _suppressedWorldCamera.clearFlags = _savedWorldClearFlags;
+                    _suppressedWorldCamera.backgroundColor = _savedWorldBgColor;
+                    _suppressedWorldCamera = null;
+                }
+            }
+        }
+
+        private static void EnsureWorldCameraSuppressed()
+        {
+            if (_suppressedWorldCamera != null) return;
+            Camera cam = Camera.main ?? FindAnyObjectByType<Camera>();
+            if (cam == null) return;
+
+            _suppressedWorldCamera = cam;
+            if (cam.cullingMask != 0)
+            {
+                _savedWorldCullingMask = cam.cullingMask;
+                _savedWorldClearFlags = cam.clearFlags;
+                _savedWorldBgColor = cam.backgroundColor;
+            }
+            cam.cullingMask = 0;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = Color.black;
+        }
+
         [Header("State")]
-        [SerializeField] private UIState currentState = UIState.InGameHUD;
-        [SerializeField] private bool startInMainMenu = false;
+        [SerializeField] private UIState currentState = UIState.MainMenu;
+        [SerializeField] private bool startInMainMenu = true;
 
         public UIState CurrentState => currentState;
         public bool IsModalOpen => currentState != UIState.InGameHUD;
@@ -56,6 +115,10 @@ namespace TomorrowsCrime.UI.Core
                 return;
             }
             _instance = this;
+            if (startInMainMenu || !Application.isBatchMode)
+            {
+                currentState = UIState.MainMenu;
+            }
         }
 
         private void Start()
@@ -69,14 +132,10 @@ namespace TomorrowsCrime.UI.Core
 
             SubscribeToInvestigationEvents();
 
-            if (startInMainMenu)
-            {
-                SetState(UIState.MainMenu);
-            }
-            else
-            {
-                SetState(UIState.InGameHUD);
-            }
+            // Always launch cleanly into the AAA Start Menu when entering Play Mode (even if currentState was already MainMenu)
+            UIState initialState = (startInMainMenu || !Application.isBatchMode) ? UIState.MainMenu : UIState.InGameHUD;
+            currentState = initialState;
+            ApplyStateSideEffects(UIState.InGameHUD, initialState);
         }
 
         private void OnDestroy()
@@ -90,6 +149,7 @@ namespace TomorrowsCrime.UI.Core
 
             if (_instance == this)
             {
+                SetWorldRenderingSuppressed("MainMenu", false);
                 _instance = null;
             }
         }
@@ -126,6 +186,26 @@ namespace TomorrowsCrime.UI.Core
         {
             UpdateToasts(Time.unscaledDeltaTime);
             HandleGlobalShortcuts();
+
+            if (IsWorldRenderingSuppressed && _suppressedWorldCamera == null)
+            {
+                EnsureWorldCameraSuppressed();
+            }
+
+            // Self-healing cursor unlock guard so menus/modals never stay trapped with a locked cursor
+            if (currentState != UIState.InGameHUD)
+            {
+                if (Cursor.lockState != CursorLockMode.None || !Cursor.visible)
+                {
+                    Cursor.lockState = CursorLockMode.None;
+                    Cursor.visible = true;
+                }
+                if (_playerController == null) FindPlayerController();
+                if (_playerController != null && !_playerController.IsInputBlocked)
+                {
+                    _playerController.SetInputBlocked(true);
+                }
+            }
         }
 
         private void UpdateToasts(float deltaTime)
@@ -142,7 +222,12 @@ namespace TomorrowsCrime.UI.Core
 
         private void HandleGlobalShortcuts()
         {
-            if (IsTypingInField) return;
+            if (IsTypingInField ||
+                TomorrowsCrime.UI.Intro.StoryIntroVideoController.IsPlayingIntro ||
+                TomorrowsCrime.Player.CrimeSceneCinematicIntro.IsAnyPlaying)
+            {
+                return;
+            }
 
             // Notebook toggle shortcut (Tab or N)
             if (Input.GetKeyDown(KeyCode.Tab) || Input.GetKeyDown(KeyCode.N))
@@ -219,14 +304,19 @@ namespace TomorrowsCrime.UI.Core
             FindPlayerController();
 
             // 1. Cursor & Input Management
+            bool inCinematic = TomorrowsCrime.UI.Intro.StoryIntroVideoController.IsPlayingIntro ||
+                               TomorrowsCrime.Player.CrimeSceneCinematicIntro.IsAnyPlaying;
             if (newState == UIState.InGameHUD)
             {
-                if (_playerController != null)
+                if (!inCinematic)
                 {
-                    _playerController.SetInputBlocked(false);
+                    if (_playerController != null)
+                    {
+                        _playerController.SetInputBlocked(false);
+                    }
+                    Cursor.lockState = CursorLockMode.Locked;
+                    Cursor.visible = false;
                 }
-                Cursor.lockState = CursorLockMode.Locked;
-                Cursor.visible = false;
             }
             else
             {
@@ -243,17 +333,24 @@ namespace TomorrowsCrime.UI.Core
                 }
             }
 
-            // 2. Simulation Pause Management
-            if (newState == UIState.PauseMenu || (newState == UIState.SettingsMenu && _previousState == UIState.PauseMenu))
+            // 2. Simulation Pause Management (Pause clock on Main Menu, Pause Menu, and Settings)
+            bool suppressForMenu = newState == UIState.MainMenu ||
+                                   (newState == UIState.SettingsMenu && _previousState == UIState.MainMenu);
+            SetWorldRenderingSuppressed("MainMenu", suppressForMenu);
+
+            bool shouldPauseSim = newState == UIState.MainMenu ||
+                                  newState == UIState.PauseMenu ||
+                                  (newState == UIState.SettingsMenu && (_previousState == UIState.PauseMenu || _previousState == UIState.MainMenu));
+            if (shouldPauseSim)
             {
                 if (SimulationManager.Instance != null)
                 {
                     SimulationManager.Instance.IsPaused = true;
                 }
             }
-            else if (oldState == UIState.PauseMenu || (oldState == UIState.SettingsMenu && _previousState == UIState.PauseMenu))
+            else if (newState == UIState.InGameHUD)
             {
-                if (SimulationManager.Instance != null && newState == UIState.InGameHUD)
+                if (SimulationManager.Instance != null && !inCinematic)
                 {
                     SimulationManager.Instance.IsPaused = false;
                 }
@@ -299,6 +396,20 @@ namespace TomorrowsCrime.UI.Core
 
         public void ShowToast(string title, string message, Color accentColor, float duration = 4.5f)
         {
+            // Deduplicate identical active toasts by refreshing their timer & accent
+            for (int i = 0; i < _activeToasts.Count; i++)
+            {
+                if (_activeToasts[i].Title == title && _activeToasts[i].Message == message)
+                {
+                    var t = _activeToasts[i];
+                    t.TimeRemaining = duration;
+                    t.TotalDuration = duration;
+                    t.AccentColor = accentColor;
+                    _activeToasts[i] = t;
+                    return;
+                }
+            }
+
             _activeToasts.Insert(0, new NotificationToast
             {
                 Title = title,
@@ -308,7 +419,7 @@ namespace TomorrowsCrime.UI.Core
                 AccentColor = accentColor
             });
 
-            if (_activeToasts.Count > 4)
+            if (_activeToasts.Count > 3)
             {
                 _activeToasts.RemoveAt(_activeToasts.Count - 1);
             }
@@ -316,9 +427,12 @@ namespace TomorrowsCrime.UI.Core
 
         private void HandleNewEvidenceDiscovered(DiscoveredEvidenceRecord record)
         {
+            string itemTitle = TomorrowsCrime.UI.Styling.UITheme.FormatReadableText(record.Definition.DisplayName);
             ShowToast(
-                "EVIDENCE CATALOGED",
-                $"{record.Definition.DisplayName} has been added to your investigation notebook. [Tab]",
+                TomorrowsCrime.Localization.LocalizationManager.Pick("EVIDENCE CATALOGED", "سرنخ جدید ثبت شد"),
+                TomorrowsCrime.Localization.LocalizationManager.Pick(
+                    $"{itemTitle} has been added to your investigation notebook. [Tab]",
+                    $"«{itemTitle}» به پرونده تحقیقات شما اضافه شد. [Tab]"),
                 new Color(0.71f, 0.60f, 0.38f, 1.0f) // Muted Brass
             );
         }
@@ -326,8 +440,8 @@ namespace TomorrowsCrime.UI.Core
         private void HandleObservationNotification(string description)
         {
             ShowToast(
-                "EVENT WITNESSED",
-                description,
+                TomorrowsCrime.Localization.LocalizationManager.Pick("EVENT WITNESSED", "مشاهده جدید ثبت شد"),
+                TomorrowsCrime.UI.Styling.UITheme.FormatReadableText(description),
                 new Color(0.43f, 0.61f, 0.60f, 1.0f) // Desaturated Teal
             );
         }
@@ -336,9 +450,14 @@ namespace TomorrowsCrime.UI.Core
         {
             if (SimulationManager.Instance != null)
             {
-                SimulationManager.Instance.ResetSimulation();
+                SimulationManager.Instance.ResetLoopAndReceivers();
                 SetState(UIState.InGameHUD);
-                ShowToast("LOOP RESET", "The 5-minute loop has returned to baseline. Persistent investigation data preserved.", new Color(0.85f, 0.60f, 0.29f, 1.0f));
+                ShowToast(
+                    TomorrowsCrime.Localization.LocalizationManager.Pick("ROUND RESET", "شروع مجدد نوبت"),
+                    TomorrowsCrime.Localization.LocalizationManager.Pick(
+                        "The 20-minute round has returned to baseline. Persistent investigation data preserved.",
+                        "زمان ۲۰ دقیقه‌ای پرونده از نو آغاز شد. تمام سرنخ‌های کشف‌شده شما حفظ شده است."),
+                    new Color(0.85f, 0.60f, 0.29f, 1.0f));
             }
         }
 
@@ -350,7 +469,12 @@ namespace TomorrowsCrime.UI.Core
                 CloseModal();
             }
 
-            ShowToast("LOOP RESTARTED", "Time reverted to 12:00:00. Meridian House returned to baseline conditions.", new Color(0.85f, 0.60f, 0.29f, 1.0f));
+            ShowToast(
+                TomorrowsCrime.Localization.LocalizationManager.Pick("LOOP RESTARTED", "بازگشت زمان پرونده"),
+                TomorrowsCrime.Localization.LocalizationManager.Pick(
+                    "Time reverted to 12:00:00. Meridian House returned to baseline conditions.",
+                    "زمان به نیمه‌شب بازگشت و هتل مریدین به وضعیت اولیه برگشت."),
+                new Color(0.85f, 0.60f, 0.29f, 1.0f));
         }
     }
 }

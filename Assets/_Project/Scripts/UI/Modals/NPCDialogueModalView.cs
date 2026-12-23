@@ -4,6 +4,7 @@ using UnityEngine;
 using TomorrowsCrime.Audio;
 using TomorrowsCrime.Core;
 using TomorrowsCrime.Investigation;
+using TomorrowsCrime.Localization;
 using TomorrowsCrime.NPC;
 using TomorrowsCrime.Simulation;
 using TomorrowsCrime.UI.Core;
@@ -31,6 +32,15 @@ namespace TomorrowsCrime.UI.Modals
         private bool _isConfrontingEvidence = false;
         private Camera _dialogueCamera;
         private float _cinematicTimer = 0f;
+        private GUIStyle _topNameStyle;
+        private GUIStyle _subTextStyle;
+        private readonly Dictionary<string, Texture2D> _portraitCache = new();
+
+        private Texture2D GetPortraitTexture(NPCController npc)
+        {
+            if (npc == null) return null;
+            return UITheme.LoadCharacterPortrait(npc.CharacterId);
+        }
 
         private void Update()
         {
@@ -67,8 +77,9 @@ namespace TomorrowsCrime.UI.Modals
             var camGo = new GameObject("Dialogue_CinematicCamera");
             _dialogueCamera = camGo.AddComponent<Camera>();
             _dialogueCamera.depth = 45f;
-            _dialogueCamera.fieldOfView = 42f;
+            _dialogueCamera.fieldOfView = 48f;
             _dialogueCamera.nearClipPlane = 0.08f;
+            TomorrowsCrime.World.AtmosphericVFX.EnsureCameraPostProcessing(_dialogueCamera);
 
             // Hide player viewmodel arms during cinematic conversation
             var player = FindAnyObjectByType<TomorrowsCrime.Player.PlayerController>();
@@ -89,21 +100,68 @@ namespace TomorrowsCrime.UI.Modals
             if (_dialogueCamera == null || _activeNpc == null) return;
 
             Transform npcT = _activeNpc.transform;
-            Vector3 lookTarget = npcT.position + Vector3.up * 1.48f;
-            float subtleDrift = Mathf.Sin(_cinematicTimer * 0.45f) * 0.06f;
+            Vector3 lookTarget = npcT.position + Vector3.up * 1.56f;
+            float subtleDrift = Mathf.Sin(_cinematicTimer * 0.40f) * 0.05f;
+            float idealDist = 1.85f + subtleDrift;
 
-            // Witcher-style medium close-up framing slightly off-center to the right so NPC stands cleanly on left-center
-            Vector3 desiredPos = npcT.position + npcT.forward * (1.35f + subtleDrift) + npcT.right * 0.32f + Vector3.up * 1.54f;
-
-            if (Physics.Linecast(lookTarget, desiredPos, out RaycastHit hit, ~0, QueryTriggerInteraction.Ignore))
+            // Try 4 clean medium-portrait camera directions, ignoring triggers & ALL NPC colliders
+            // so a nearby bystander officer never forces an extreme nose zoom!
+            Vector3[] candidates =
             {
-                if (!hit.collider.transform.IsChildOf(npcT))
+                (npcT.forward * idealDist + npcT.right * 0.24f),
+                (npcT.forward * idealDist - npcT.right * 0.24f),
+                (npcT.forward * idealDist),
+                (Camera.main != null
+                    ? (Camera.main.transform.position - npcT.position)
+                    : npcT.forward)
+            };
+            candidates[3].y = 0f;
+            if (candidates[3].sqrMagnitude < 0.01f) candidates[3] = npcT.forward;
+            candidates[3] = candidates[3].normalized * idealDist;
+
+            Vector3 chosenPos = lookTarget + candidates[0] + Vector3.up * 0.06f;
+            float bestClearDist = 0f;
+            bool foundClean = false;
+
+            foreach (var offset in candidates)
+            {
+                Vector3 candidatePos = npcT.position + offset + Vector3.up * 1.62f;
+                Vector3 dir = candidatePos - lookTarget;
+                float dist = dir.magnitude;
+                if (dist < 0.05f) continue;
+
+                float hitDist = dist;
+                var hits = Physics.RaycastAll(lookTarget, dir.normalized, dist, ~0, QueryTriggerInteraction.Ignore);
+                foreach (var h in hits)
                 {
-                    desiredPos = hit.point + (lookTarget - hit.point).normalized * 0.22f;
+                    if (h.collider == null) continue;
+                    if (h.collider.transform.IsChildOf(npcT)) continue;
+                    if (h.collider.GetComponentInParent<NPCController>() != null) continue;
+                    if (h.collider.CompareTag("Player")) continue;
+                    if (h.distance < hitDist) hitDist = h.distance;
+                }
+
+                float clearDist = Mathf.Max(0f, hitDist - 0.24f);
+                if (clearDist >= 1.30f)
+                {
+                    chosenPos = lookTarget + dir.normalized * clearDist;
+                    foundClean = true;
+                    break;
+                }
+                if (clearDist > bestClearDist)
+                {
+                    bestClearDist = clearDist;
+                    chosenPos = lookTarget + dir.normalized * Mathf.Max(1.15f, clearDist);
                 }
             }
 
-            _dialogueCamera.transform.position = desiredPos;
+            if (!foundClean && (chosenPos - lookTarget).magnitude < 1.15f)
+            {
+                Vector3 backDir = (chosenPos - lookTarget).sqrMagnitude > 0.001f ? (chosenPos - lookTarget).normalized : npcT.forward;
+                chosenPos = lookTarget + backDir * 1.15f + Vector3.up * 0.08f;
+            }
+
+            _dialogueCamera.transform.position = chosenPos;
             _dialogueCamera.transform.LookAt(lookTarget);
         }
 
@@ -122,6 +180,11 @@ namespace TomorrowsCrime.UI.Modals
             {
                 CleanupDialogueCameraOnly();
                 NPCTextToSpeechService.StopSpeaking();
+                if (_activeNpc != null)
+                {
+                    var prevAnim = _activeNpc.GetComponent<NPCProceduralAnimator>();
+                    prevAnim?.StopDialogueExpression();
+                }
                 _activeNpc = null;
                 _lastSpokenLine = "";
 
@@ -139,10 +202,74 @@ namespace TomorrowsCrime.UI.Modals
 
         private void SpeakCurrentLine(string line)
         {
-            if (string.IsNullOrEmpty(line) || line == _lastSpokenLine || _activeNpc == null) return;
-            _lastSpokenLine = line;
+            if (string.IsNullOrEmpty(line) || _activeNpc == null) return;
+            string spokenText = LocalizationManager.IsPersian ? LocalizationManager.TranslateText(line) : line;
+            string langStampedKey = (LocalizationManager.IsPersian ? "fa:" : "en:") + spokenText;
+            if (langStampedKey == _lastSpokenLine) return;
+            _lastSpokenLine = langStampedKey;
             var role = _activeNpc.Profile != null ? _activeNpc.Profile.Role : TomorrowsCrime.Procedural.NPCs.NPCRole.Concierge;
-            NPCTextToSpeechService.Speak(_activeNpc.CharacterId, role, line, _activeNpc.Profile);
+            NPCTextToSpeechService.Speak(_activeNpc.CharacterId, role, spokenText, _activeNpc.Profile);
+
+            // Drive expressive facial BlendShapes + text-synchronized multi-viseme lip-sync (English & Persian!)
+            var anim = _activeNpc.GetComponent<NPCProceduralAnimator>();
+            if (anim != null)
+            {
+                var emotion = InferDialogueEmotion(line, _currentTopicTitle, _activeNpc);
+                float intensity = emotion == NPCEmotion.WarmSmile ? 0.80f : 0.92f;
+                anim.NotifySpokenLine(spokenText, emotion, intensity);
+            }
+        }
+
+        private static NPCEmotion InferDialogueEmotion(string rawLine, string topicTitle, NPCController npc)
+        {
+            string lower = (rawLine ?? string.Empty).ToLowerInvariant();
+            string topic = (topicTitle ?? string.Empty).ToUpperInvariant();
+            bool isCulprit = npc != null && npc.Profile != null && npc.Profile.IsCulprit;
+            if (!isCulprit && npc != null && CaseAccusationService.Instance != null && CaseAccusationService.Instance.CurrentGroundTruth != null)
+            {
+                isCulprit = CaseAccusationService.Instance.CurrentGroundTruth.CulpritId == npc.CharacterId;
+            }
+
+            if (topic.Contains("CONFRONTATION"))
+            {
+                if (lower.Contains("duel") || lower.Contains("skin them") || lower.Contains("no legal authorization") || lower.Contains("sovereign right") || lower.Contains("do not wave") || lower.Contains("baseless"))
+                    return NPCEmotion.Angry;
+                if (lower.Contains("bingo") || lower.Contains("smoking gun"))
+                    return NPCEmotion.Happy;
+                if (lower.Contains("horrifying") || lower.Contains("saints preserve") || lower.Contains("heavens") || lower.Contains("mon dieu") || lower.Contains("?!"))
+                    return isCulprit ? NPCEmotion.Nervous : NPCEmotion.Surprised;
+                if (lower.Contains("demanding") || lower.Contains("threatened") || lower.Contains("ruin"))
+                    return NPCEmotion.Sad;
+                return isCulprit ? NPCEmotion.Nervous : NPCEmotion.Surprised;
+            }
+
+            if (topic.Contains("ALIBI"))
+            {
+                if (isCulprit)
+                {
+                    if (lower.Contains("lying") || lower.Contains("not a murderer") || lower.Contains("no need"))
+                        return NPCEmotion.Angry;
+                    return NPCEmotion.Nervous;
+                }
+                if (lower.Contains("believe me") || lower.Contains("nervous"))
+                    return NPCEmotion.Nervous;
+                return NPCEmotion.WarmSmile;
+            }
+
+            if (lower.Contains("sacré bleu") || lower.Contains("hmph") || lower.Contains("foul temper") || lower.Contains("deafening") || lower.Contains("budget") || lower.Contains("complaining"))
+                return NPCEmotion.Angry;
+            if (lower.Contains("terrible") || lower.Contains("tragedy") || lower.Contains("trembling") || lower.Contains("pale") || lower.Contains("excuse the mess"))
+                return NPCEmotion.Sad;
+            if (lower.Contains("keep this between us") || lower.Contains("walls have ears") || lower.Contains("sweating") || lower.Contains("whispered") || lower.Contains("snooping") || lower.Contains("lurking") || lower.Contains("cyanide"))
+                return NPCEmotion.Suspicious;
+            if (lower.Contains("o-oh") || lower.Contains("please believe"))
+                return NPCEmotion.Nervous;
+            if (lower.Contains("darling") || lower.Contains("bonsoir") || lower.Contains("glad you made it") || lower.Contains("good evening") || lower.Contains("chief") || lower.Contains("right behind you") || lower.Contains("glamorous"))
+                return NPCEmotion.WarmSmile;
+            if (lower.Contains("bingo") || lower.Contains("excitement") || lower.Contains("deal?"))
+                return NPCEmotion.Happy;
+
+            return NPCEmotion.WarmSmile;
         }
 
         private void OnDisable()
@@ -172,22 +299,46 @@ namespace TomorrowsCrime.UI.Modals
             // Top Cinema Bar: Speaker Name & Role on Left, Actions on Right
             bool isOfficer = _activeNpc.Profile != null &&
                              _activeNpc.Profile.Role == TomorrowsCrime.Procedural.NPCs.NPCRole.PoliceOfficer;
-            string roleTag = isOfficer ? "METROPOLITAN POLICE" : _activeNpc.CharacterRole.ToUpper();
-            var topNameStyle = new GUIStyle(UITheme.HeaderStyle)
+            bool isAssistant = _activeNpc.Profile != null &&
+                               _activeNpc.Profile.Role == TomorrowsCrime.Procedural.NPCs.NPCRole.DetectiveAssistant;
+            bool isFa = LocalizationManager.IsPersian;
+            string roleTag = isAssistant
+                ? LocalizationManager.Pick("DETECTIVE PARTNER • SCOTLAND YARD AIDE", "دستیار کارآگاه • مأمور اسکاتلند یارد")
+                : (isOfficer
+                    ? LocalizationManager.Pick("METROPOLITAN POLICE", "پلیس متروپولیتن")
+                    : (isFa ? LocalizationManager.TranslateRole(_activeNpc.CharacterRole) : _activeNpc.CharacterRole.ToUpper()));
+            string displaySpeaker = isFa
+                ? LocalizationManager.TranslateProperName(_activeNpc.CharacterDisplayName)
+                : _activeNpc.CharacterDisplayName.ToUpper();
+            _topNameStyle ??= new GUIStyle(UITheme.HeaderStyle)
             {
                 fontSize = 15,
                 fontStyle = FontStyle.Bold,
                 normal = { textColor = UITheme.BrassHighlight }
             };
-            GUI.Label(new Rect(24f, 12f, 520f, 30f), $"{_activeNpc.CharacterDisplayName.ToUpper()}  <size=11><color=#A6AEB8>• {roleTag}</color></size>", topNameStyle);
+            UITheme.EnsureFont(_topNameStyle);
+            _topNameStyle.alignment = TextAnchor.MiddleLeft;
+            GUI.Label(new Rect(24f, 12f, 560f, 30f),
+                UITheme.Shape($"{displaySpeaker}  <size=11><color=#A6AEB8>• {roleTag}</color></size>"), _topNameStyle);
 
-            if (GUI.Button(new Rect(Screen.width - 310f, 11f, 145f, 32f), "Make Accusation", UITheme.ButtonStyle))
+            if (isAssistant)
             {
+                if (GUI.Button(new Rect(Screen.width - 310f, 11f, 145f, 32f), UITheme.T("Field Manual", "راهنمای میدانی"), UITheme.ButtonStyle))
+                {
+                    _currentTopicTitle = "INVESTIGATION FIELD MANUAL";
+                    _isConfrontingEvidence = false;
+                    AudioManager.Instance?.PlayPaperRustle();
+                    _currentDialogueText = CaseGuidanceService.GetFieldManualTip();
+                }
+            }
+            else if (GUI.Button(new Rect(Screen.width - 310f, 11f, 145f, 32f), UITheme.T("Make Accusation", "ثبت اتهام"), UITheme.ButtonStyle))
+            {
+                string suspectName = _activeNpc != null ? _activeNpc.CharacterDisplayName : string.Empty;
                 CleanupDialogueCinematic();
-                TriggerAccusationScreen();
+                TriggerAccusationScreen(suspectName);
                 return;
             }
-            if (GUI.Button(new Rect(Screen.width - 155f, 11f, 135f, 32f), "Step Away [Esc]", UITheme.PrimaryButtonStyle))
+            if (GUI.Button(new Rect(Screen.width - 155f, 11f, 135f, 32f), UITheme.T("Step Away [Esc]", "پایان گفت‌وگو [Esc]"), UITheme.PrimaryButtonStyle))
             {
                 CleanupDialogueCinematic();
                 UIManager.Instance.CloseModal();
@@ -198,38 +349,86 @@ namespace TomorrowsCrime.UI.Modals
             string quote = string.IsNullOrEmpty(_currentDialogueText) ? GetDefaultGreeting() : _currentDialogueText;
             SpeakCurrentLine(quote);
 
-            float choiceW = Mathf.Min(390f, Screen.width * 0.36f);
+            // Compact safe layout so dialogue choices & subtitle text never clip or collide on short Game views
+            float choiceW = Mathf.Min(360f, Screen.width * 0.34f);
             float subW = Screen.width - choiceW - 60f;
-            float subH = 98f;
+            float maxMiddleH = Mathf.Max(140f, Screen.height - barH * 2f - 24f);
+            float subH = Mathf.Clamp(118f, 92f, maxMiddleH * 0.62f);
             float subX = 24f;
-            float subY = Screen.height - barH - subH - 14f;
+            float subY = Screen.height - barH - subH - 12f;
 
-            Rect subRect = new Rect(subX, subY, subW, subH);
-            UITheme.DrawSolidRect(subRect, new Color(0.03f, 0.04f, 0.06f, 0.86f));
-            UITheme.DrawBorder(subRect, new Color(UITheme.PolishedBrass.r, UITheme.PolishedBrass.g, UITheme.PolishedBrass.b, 0.45f), 1f);
-            UITheme.DrawSolidRect(new Rect(subX, subY, 4f, subH), UITheme.PolishedBrass);
-
-            GUILayout.BeginArea(new Rect(subX + 16f, subY + 10f, subW - 28f, subH - 20f));
-            var subTextStyle = new GUIStyle(UITheme.BodyStyle)
+            // Optional Art Deco Character Portrait Card above/beside subtitle bar
+            Texture2D portraitTex = GetPortraitTexture(_activeNpc);
+            float textStartX = subX;
+            float textTotalW = subW;
+            if (portraitTex != null)
             {
-                fontSize = 14,
+                float pH = Mathf.Min(168f, maxMiddleH);
+                float pW = pH * 0.76f;
+                Rect portraitFrame = new Rect(subX, subY + subH - pH, pW, pH);
+                UITheme.DrawShadow(portraitFrame, 4f, 0.55f);
+                UITheme.DrawSolidRect(portraitFrame, UITheme.ObsidianSurface);
+                GUI.DrawTexture(new Rect(portraitFrame.x + 4f, portraitFrame.y + 4f, pW - 8f, pH - 8f), portraitTex, ScaleMode.ScaleAndCrop);
+                UITheme.DrawOrnateFrame(portraitFrame, UITheme.PolishedBrass, UITheme.BrassHighlight, 2f);
+
+                textStartX = subX + pW + 12f;
+                textTotalW = Mathf.Max(180f, subW - pW - 12f);
+            }
+
+            Rect subRect = new Rect(textStartX, subY, textTotalW, subH);
+            UITheme.DrawShadow(subRect, 4f, 0.55f);
+            UITheme.DrawSolidRect(subRect, new Color(0.03f, 0.04f, 0.07f, 0.93f));
+            UITheme.DrawBorder(subRect, new Color(UITheme.PolishedBrass.r, UITheme.PolishedBrass.g, UITheme.PolishedBrass.b, 0.55f), 1.25f);
+            UITheme.DrawSolidRect(new Rect(textStartX, subY, 4.5f, subH), UITheme.PolishedBrass);
+
+            // Live subtle golden voice-level equalizer bars when character is speaking
+            if (NPCTextToSpeechService.IsSpeaking)
+            {
+                float amp = NPCTextToSpeechService.CurrentSpeechAmplitude;
+                float eqX = subRect.xMax - 46f;
+                float eqBaseY = subRect.y + 22f;
+                for (int b = 0; b < 5; b++)
+                {
+                    float wave = 0.25f + 0.75f * Mathf.Clamp01(amp * 1.4f + Mathf.Abs(Mathf.Sin(Time.unscaledTime * (8f + b * 2.1f) + b)) * 0.45f);
+                    float bh = Mathf.Lerp(3f, 14f, wave);
+                    UITheme.DrawSolidRect(new Rect(eqX + b * 6f, eqBaseY - bh, 4f, bh), UITheme.BrassHighlight);
+                }
+            }
+
+            GUILayout.BeginArea(new Rect(textStartX + 14f, subY + 8f, textTotalW - 24f, subH - 14f));
+            _subTextStyle ??= new GUIStyle(UITheme.BodyStyle)
+            {
                 wordWrap = true,
                 richText = true,
                 normal = { textColor = UITheme.TextIvory }
             };
-            string speakingTag = NPCTextToSpeechService.IsSpeaking ? " <color=#E5A93C>[Speaking]</color>" : "";
-            GUILayout.Label($"<color=#F5D973><b>{_activeNpc.CharacterDisplayName}:</b></color>{speakingTag} \"{quote}\"", subTextStyle);
+            UITheme.EnsureFont(_subTextStyle);
+            _subTextStyle.alignment = isFa ? TextAnchor.UpperRight : TextAnchor.UpperLeft;
+            _subTextStyle.fontSize = Screen.height < 420f ? 11 : 13;
+            string speakingTag = NPCTextToSpeechService.IsSpeaking
+                ? (isFa ? " <color=#E5A93C>[در حال صحبت]</color>" : " <color=#E5A93C>[Speaking]</color>")
+                : "";
+            string localizedQuote = isFa ? LocalizationManager.TranslateText(quote) : quote;
+            string cleanQuote = UITheme.FormatReadableText(localizedQuote);
+            int wrapCols = Mathf.Clamp(Mathf.FloorToInt((textTotalW - 36f) / 7.2f), 34, 96);
+            string speakerLine = isFa
+                ? UITheme.Shape($"<color=#F5D973><b>{LocalizationManager.TranslateProperName(_activeNpc.CharacterDisplayName)}:</b></color>{speakingTag}")
+                : $"<color=#F5D973><b>{_activeNpc.CharacterDisplayName}:</b></color>{speakingTag}";
+            string quoteBody = isFa
+                ? UITheme.Shape($"«{cleanQuote}»", wrapCols)
+                : $"\"{cleanQuote}\"";
+            GUILayout.Label($"{speakerLine}\n{quoteBody}", _subTextStyle);
             GUILayout.EndArea();
 
-            // Witcher-style Compact Dialogue Choices Docked on Bottom-Right
-            float choiceH = 220f;
+            // Witcher-style Compact Dialogue Choices Docked on Bottom-Right (clamped clear of top bar!)
+            float choiceH = Mathf.Min(232f, maxMiddleH);
             float choiceX = Screen.width - choiceW - 20f;
-            float choiceY = Screen.height - barH - choiceH - 14f;
+            float choiceY = Screen.height - barH - choiceH - 12f;
             Rect choiceRect = new Rect(choiceX, choiceY, choiceW, choiceH);
 
             UITheme.DrawShadow(choiceRect, 4f, 0.55f);
-            UITheme.DrawSolidRect(choiceRect, new Color(UITheme.ObsidianSurface.r, UITheme.ObsidianSurface.g, UITheme.ObsidianSurface.b, 0.94f));
-            UITheme.DrawBorder(choiceRect, new Color(UITheme.PolishedBrass.r, UITheme.PolishedBrass.g, UITheme.PolishedBrass.b, 0.65f), 1f);
+            UITheme.DrawSolidRect(choiceRect, new Color(UITheme.ObsidianSurface.r, UITheme.ObsidianSurface.g, UITheme.ObsidianSurface.b, 0.95f));
+            UITheme.DrawOrnateFrame(choiceRect, new Color(UITheme.PolishedBrass.r, UITheme.PolishedBrass.g, UITheme.PolishedBrass.b, 0.70f), UITheme.BrassDark, 1.25f);
 
             GUILayout.BeginArea(new Rect(choiceX + 12f, choiceY + 10f, choiceW - 24f, choiceH - 20f));
             if (_isConfrontingEvidence)
@@ -282,6 +481,8 @@ namespace TomorrowsCrime.UI.Modals
                     return "Detective! I've been dusting the perimeter and cataloging trace residue around the victim. I have the forensic weapon profile ready whenever you want to hear it.";
                 case "npc_police_hayes":
                     return "Evening, Detective. I secured the doorway and interviewed the nearest witnesses on the floor. Ask me about room access, the key trail, or suspicious movements.";
+                case "npc_assistant_arthur":
+                    return "Evening, Chief. Arthur Finch, assigned to assist your inquiry at Meridian House. Take your time — the murder scene is right beside us, and I'll help keep our leads straight without jumping to conclusions.";
                 default:
                     return $"Good evening, Inspector. I am {name}. How may I assist your investigation tonight?";
             }
@@ -289,14 +490,26 @@ namespace TomorrowsCrime.UI.Modals
 
         private void DrawInquiryOptions()
         {
+            bool isAssistant = _activeNpc != null && _activeNpc.Profile != null &&
+                               _activeNpc.Profile.Role == TomorrowsCrime.Procedural.NPCs.NPCRole.DetectiveAssistant;
+            if (isAssistant)
+            {
+                DrawPartnerGuidanceOptions();
+                return;
+            }
+
             bool isOfficer = _activeNpc != null && _activeNpc.Profile != null &&
                              _activeNpc.Profile.Role == TomorrowsCrime.Procedural.NPCs.NPCRole.PoliceOfficer;
 
-            GUILayout.Label(isOfficer ? "SCENE BRIEFING" : "DIALOGUE", UITheme.SubHeaderStyle);
+            GUILayout.Label(isOfficer
+                ? UITheme.T("SCENE BRIEFING", "گزارش صحنه جرم")
+                : UITheme.T("DIALOGUE", "سوالات بازجویی"), UITheme.SubHeaderStyle);
             GUILayout.Space(4f);
 
             // 1. Alibi / Crime Briefing Inquiry
-            string btn1 = isOfficer ? "1. Crime Scene Status Report" : "1. Where were you at midnight?";
+            string btn1 = isOfficer
+                ? UITheme.T("1. Crime Scene Status Report", "1. گزارش وضعیت صحنه جرم")
+                : UITheme.T("1. Where were you at midnight?", "1. نیمه‌شب کجا بودید؟");
             if (GUILayout.Button(btn1, UITheme.ButtonStyle, GUILayout.Height(34f)))
             {
                 if (isOfficer) AskPoliceBriefing();
@@ -305,7 +518,9 @@ namespace TomorrowsCrime.UI.Modals
             GUILayout.Space(4f);
 
             // 2. Responsibilities / Forensic Inquiry
-            string btn2 = isOfficer ? "2. Forensic & Wound Analysis" : "2. What are your duties tonight?";
+            string btn2 = isOfficer
+                ? UITheme.T("2. Forensic & Wound Analysis", "2. تحلیل پزشکی قانونی و زخم‌ها")
+                : UITheme.T("2. What are your duties tonight?", "2. وظایف شما امشب چیست؟");
             if (GUILayout.Button(btn2, UITheme.ButtonStyle, GUILayout.Height(34f)))
             {
                 if (isOfficer) AskPoliceForensics();
@@ -314,7 +529,9 @@ namespace TomorrowsCrime.UI.Modals
             GUILayout.Space(4f);
 
             // 3. Witness Observations / Leads
-            string btn3 = isOfficer ? "3. Room Access & Suspect Leads" : "3. See anything suspicious?";
+            string btn3 = isOfficer
+                ? UITheme.T("3. Room Access & Suspect Leads", "3. ورود به اتاق و سرنخ مظنونین")
+                : UITheme.T("3. See anything suspicious?", "3. چیز مشکوکی دیده‌اید؟");
             if (GUILayout.Button(btn3, UITheme.ButtonStyle, GUILayout.Height(34f)))
             {
                 AskObservations();
@@ -322,19 +539,81 @@ namespace TomorrowsCrime.UI.Modals
             GUILayout.Space(4f);
 
             // 4. Confront with Evidence
-            if (GUILayout.Button("4. Present Evidence...", UITheme.PrimaryButtonStyle, GUILayout.Height(34f)))
+            if (GUILayout.Button(UITheme.T("4. Present Evidence...", "4. ارائه مدرک و مواجهه..."), UITheme.PrimaryButtonStyle, GUILayout.Height(34f)))
             {
                 _isConfrontingEvidence = true;
                 AudioManager.Instance?.PlayPaperRustle();
             }
         }
 
+        private void DrawPartnerGuidanceOptions()
+        {
+            var progress = CaseGuidanceService.EvaluateProgress();
+            GUILayout.Label(UITheme.T(
+                $"PARTNER GUIDANCE  ({progress.CompletedPillars}/4 CLUEDO PILLARS)",
+                $"راهنمایی دستیار  ({progress.CompletedPillars}/4 رکن کلیدو)"), UITheme.SubHeaderStyle);
+            GUILayout.Space(4f);
+
+            if (GUILayout.Button(UITheme.T("1. Next Step (Gentle Nudge)", "1. قدم بعدی (راهنمایی ملایم)"), UITheme.ButtonStyle, GUILayout.Height(29f)))
+            {
+                _currentTopicTitle = "PARTNER ADVICE • GENTLE NUDGE";
+                AudioManager.Instance?.PlayPaperRustle();
+                _currentDialogueText = CaseGuidanceService.GetGentleNudge();
+            }
+            GUILayout.Space(3f);
+
+            if (GUILayout.Button(UITheme.T("2. Sharper Lead (Floor / Wing Hint)", "2. سرنخ دقیق‌تر (طبقه و بخش)"), UITheme.ButtonStyle, GUILayout.Height(29f)))
+            {
+                _currentTopicTitle = "PARTNER ADVICE • FOCUSED LEAD";
+                AudioManager.Instance?.PlayPaperRustle();
+                _currentDialogueText = CaseGuidanceService.GetFocusedLeadHint();
+            }
+            GUILayout.Space(3f);
+
+            if (GUILayout.Button(UITheme.T("3. Review Our Findings Together", "3. مرور یافته‌های پرونده با هم"), UITheme.ButtonStyle, GUILayout.Height(29f)))
+            {
+                _currentTopicTitle = "DEDUCTION SYNTHESIS";
+                AudioManager.Instance?.PlayPaperRustle();
+                _currentDialogueText = CaseGuidanceService.GetDeductionSynthesis();
+            }
+            GUILayout.Space(3f);
+
+            if (GUILayout.Button(UITheme.T("4. Discuss Collected Evidence...", "4. بررسی مدارک جمع‌شده..."), UITheme.PrimaryButtonStyle, GUILayout.Height(29f)))
+            {
+                _isConfrontingEvidence = true;
+                AudioManager.Instance?.PlayPaperRustle();
+            }
+            GUILayout.Space(3f);
+
+            var companion = _activeNpc != null ? _activeNpc.GetComponent<DetectiveAssistantCompanion>() : DetectiveAssistantCompanion.Instance;
+            bool isFollowing = companion != null && companion.IsFollowing;
+            string followLabel = isFollowing
+                ? UITheme.T("5. Wait Here at This Post", "5. همین‌جا منتظر بمان")
+                : UITheme.T("5. Accompany Me Through Hotel", "5. همراه من در هتل بیا");
+            if (GUILayout.Button(followLabel, UITheme.ButtonStyle, GUILayout.Height(29f)))
+            {
+                AudioManager.Instance?.PlayPaperRustle();
+                if (companion != null)
+                {
+                    bool nowFollowing = companion.ToggleFollow();
+                    _currentTopicTitle = nowFollowing ? "PARTNER FOLLOWING" : "PARTNER HOLDING POST";
+                    _currentDialogueText = nowFollowing
+                        ? LocalizationManager.Pick(
+                            "Right behind you, Chief. Lead the way — I'll keep an eye out as we check the rooms.",
+                            "پشت سرتان هستم رئیس. شما جلو بروید؛ هنگام بررسی اتاق‌ها حواسم کاملاً به اطراف هست.")
+                        : LocalizationManager.Pick(
+                            "Understood, Chief. I'll hold position here and keep our case notes organized. Press H whenever you want my thoughts.",
+                            "بسیار خب رئیس. همین‌جا می‌مانم و یادداشت‌های پرونده را مرتب نگه می‌دارم. هر وقت نظرم را خواستید کلید H را بزنید.");
+                }
+            }
+        }
+
         private void DrawEvidenceConfrontationMenu()
         {
             GUILayout.BeginHorizontal();
-            GUILayout.Label("SELECT CLUE TO CONFRONT SUSPECT WITH:", UITheme.SubHeaderStyle);
+            GUILayout.Label(UITheme.T("SELECT CLUE TO PRESENT:", "انتخاب مدرک برای ارائه:"), UITheme.SubHeaderStyle);
             GUILayout.FlexibleSpace();
-            if (GUILayout.Button("Back to Questions", UITheme.ButtonStyle, GUILayout.Width(130f), GUILayout.Height(24f)))
+            if (GUILayout.Button(UITheme.T("Back", "بازگشت"), UITheme.ButtonStyle, GUILayout.Width(96f), GUILayout.Height(24f)))
             {
                 _isConfrontingEvidence = false;
             }
@@ -348,19 +627,27 @@ namespace TomorrowsCrime.UI.Modals
 
             if (discoveredClues.Count == 0)
             {
-                GUILayout.Label("You have not cataloged any physical evidence yet. Search the hotel for clues.", UITheme.BodyMutedStyle);
+                GUILayout.Label(UITheme.T(
+                    "You have not cataloged any physical evidence yet. Search the hotel for clues.",
+                    "هنوز هیچ مدرک فیزیکی ثبت نکرده‌اید. اتاق‌های هتل را برای یافتن سرنخ جست‌وجو کنید.", wrapChars: 38), UITheme.BodyMutedStyle);
                 return;
             }
 
-            _scrollPos = GUILayout.BeginScrollView(_scrollPos, GUILayout.Height(130f));
+            _scrollPos = GUILayout.BeginScrollView(_scrollPos, GUILayout.Height(148f));
             foreach (var clue in discoveredClues)
             {
-                if (GUILayout.Button($"Confront with: {clue.Definition.DisplayName}", UITheme.ButtonStyle, GUILayout.Height(28f)))
+                GUILayout.BeginHorizontal();
+                Rect iconRect = GUILayoutUtility.GetRect(38f, 30f, GUILayout.Width(38f), GUILayout.Height(30f));
+                Texture2D iconTex = UITheme.LoadEvidenceThumbnail(clue.Definition.EvidenceId + " " + clue.Definition.DisplayName, clue.Definition.Category);
+                UITheme.DrawFramedPhoto(iconRect, iconTex, clue.Definition.Category, false);
+                GUILayout.Space(5f);
+                if (GUILayout.Button(UITheme.Shape(UITheme.FormatReadableText(clue.Definition.DisplayName)), UITheme.CompactButtonStyle, GUILayout.Height(30f)))
                 {
                     ConfrontWithClue(clue.Definition);
                     _isConfrontingEvidence = false;
                 }
-                GUILayout.Space(3f);
+                GUILayout.EndHorizontal();
+                GUILayout.Space(4f);
             }
             GUILayout.EndScrollView();
         }
@@ -409,7 +696,12 @@ namespace TomorrowsCrime.UI.Modals
                 name,
                 "Alibi Inquiry");
 
-            UIManager.Instance?.ShowToast("TESTIMONY RECORDED", $"{name}'s alibi logged in Case Dossier.", UITheme.BrassHighlight);
+            UIManager.Instance?.ShowToast(
+                LocalizationManager.Pick("TESTIMONY RECORDED", "اظهارات ثبت شد"),
+                LocalizationManager.Pick(
+                    $"{name}'s alibi logged in Case Dossier.",
+                    $"اظهارات {LocalizationManager.TranslateProperName(name)} در پرونده ثبت شد."),
+                UITheme.BrassHighlight);
         }
 
         private static string GetCharacterAlibi(string id, string name, TomorrowsCrime.Procedural.NPCs.NPCRole role, bool isCulprit, string groundTruthAlibi)
@@ -526,10 +818,20 @@ namespace TomorrowsCrime.UI.Modals
 
             int min = (int)(gt.MurderTimestamp / 60f);
             int sec = (int)(gt.MurderTimestamp % 60f);
-            _currentDialogueText =
-                $"Case: '{gt.CaseTitle}'. Victim {gt.VictimName} was killed here in {gt.CrimeSceneRoomId} around {min:D2}:{sec:D2} into the evening.\n\n" +
-                $"Scene Summary: {gt.CrimeSummary}\n\n" +
-                $"You have 20 minutes before the suspects scatter and the trail goes cold. Examine the body, gather the murder weapon and motive document, and submit your accusation via [TAB].";
+            if (LocalizationManager.IsPersian)
+            {
+                string vicFa = LocalizationManager.TranslateProperName(gt.VictimName);
+                string roomFa = LocalizationManager.TranslateRoomName(gt.CrimeSceneRoomId);
+                _currentDialogueText =
+                    $"گزارش پرونده: مقتول {vicFa} حدود ساعت {min:D2}:{sec:D2} در {roomFa} به قتل رسیده است. بیست دقیقه فرصت دارید جسد را بررسی کنید، سلاح و انگیزه را بیابید و با کلید Tab اتهام نهایی را ثبت کنید.";
+            }
+            else
+            {
+                _currentDialogueText =
+                    $"Case: '{gt.CaseTitle}'. Victim {gt.VictimName} was killed here in {gt.CrimeSceneRoomId} around {min:D2}:{sec:D2} into the evening.\n\n" +
+                    $"Scene Summary: {gt.CrimeSummary}\n\n" +
+                    $"You have 20 minutes before the suspects scatter and the trail goes cold. Examine the body, gather the murder weapon and motive document, and submit your accusation via [TAB].";
+            }
 
             InvestigationKnowledgeService.Instance?.RecordObservation(
                 $"obs_police_briefing_{name.Replace(" ", "_")}",
@@ -552,11 +854,20 @@ namespace TomorrowsCrime.UI.Modals
                 return;
             }
 
-            _currentDialogueText =
-                $"Method of Murder: {gt.Method}.\n" +
-                $"Scene Observation: {gt.CrimeSummary}\n" +
-                $"Weapon Trail: {gt.WeaponForensicNote}\n\n" +
-                $"Check the suspect's work station or quarters—the killer likely stashed or returned the weapon ({gt.MurderWeaponObjectId}) nearby.";
+            if (LocalizationManager.IsPersian)
+            {
+                string methodFa = LocalizationManager.TranslateWeaponName(gt.Method.ToString());
+                _currentDialogueText =
+                    $"روش قتل: {methodFa}. محل کار و اتاق‌های نزدیک را بررسی کنید؛ قاتل احتمالاً سلاح قتل را در نزدیکی محل خود پنهان کرده یا سر جایش برگردانده است.";
+            }
+            else
+            {
+                _currentDialogueText =
+                    $"Method of Murder: {gt.Method}.\n" +
+                    $"Scene Observation: {gt.CrimeSummary}\n" +
+                    $"Weapon Trail: {gt.WeaponForensicNote}\n\n" +
+                    $"Check the suspect's work station or quarters—the killer likely stashed or returned the weapon ({gt.MurderWeaponObjectId}) nearby.";
+            }
 
             InvestigationKnowledgeService.Instance?.RecordObservation(
                 $"obs_police_forensics_{name.Replace(" ", "_")}",
@@ -596,7 +907,12 @@ namespace TomorrowsCrime.UI.Modals
                 name,
                 "Witness Interrogation");
 
-            UIManager.Instance?.ShowToast("LEAD ACQUIRED", $"Suspicious activity lead logged by {name}.", UITheme.PeacockTeal);
+            UIManager.Instance?.ShowToast(
+                LocalizationManager.Pick("LEAD ACQUIRED", "سرنخ جدید ثبت شد"),
+                LocalizationManager.Pick(
+                    $"Suspicious activity lead logged by {name}.",
+                    $"سرنخ فعالیت مشکوک از {LocalizationManager.TranslateProperName(name)} ثبت شد."),
+                UITheme.PeacockTeal);
         }
 
         private static string GetCharacterObservation(string id, string name, TomorrowsCrime.Procedural.NPCs.NPCRole role)
@@ -641,6 +957,16 @@ namespace TomorrowsCrime.UI.Modals
 
         private void ConfrontWithClue(EvidenceDefinition clue)
         {
+            bool isAssistant = _activeNpc != null && _activeNpc.Profile != null &&
+                               _activeNpc.Profile.Role == TomorrowsCrime.Procedural.NPCs.NPCRole.DetectiveAssistant;
+            if (isAssistant)
+            {
+                _currentTopicTitle = $"PARTNER ANALYSIS: {clue.DisplayName.ToUpper()}";
+                AudioManager.Instance?.PlayPaperRustle();
+                _currentDialogueText = CaseGuidanceService.GetEvidenceAnalysis(clue);
+                return;
+            }
+
             _currentTopicTitle = $"CONFRONTATION: {clue.DisplayName.ToUpper()}";
             AudioManager.Instance?.PlayEvidenceDiscovery();
 
@@ -661,7 +987,12 @@ namespace TomorrowsCrime.UI.Modals
             string reaction = GetCharacterConfrontation(id, name, role, isCulprit, clue);
             _currentDialogueText = reaction;
 
-            UIManager.Instance?.ShowToast("SUSPECT REACTION", $"{name} confronted with {clue.DisplayName}.", UITheme.StatusAmber);
+            UIManager.Instance?.ShowToast(
+                LocalizationManager.Pick("SUSPECT REACTION", "واکنش مظنون"),
+                LocalizationManager.Pick(
+                    $"{name} confronted with {clue.DisplayName}.",
+                    $"{LocalizationManager.TranslateProperName(name)} با «{LocalizationManager.TranslateDynamicTerms(clue.DisplayName)}» روبه‌رو شد."),
+                UITheme.StatusAmber);
         }
 
         private static string GetCharacterConfrontation(string id, string name, TomorrowsCrime.Procedural.NPCs.NPCRole role, bool isCulprit, EvidenceDefinition clue)
@@ -738,14 +1069,14 @@ namespace TomorrowsCrime.UI.Modals
             return $"Where did you find {clue.DisplayName}? That certainly looks like evidence of foul play, Detective. You should examine who had access to it.";
         }
 
-        private void TriggerAccusationScreen()
+        private void TriggerAccusationScreen(string suspectName)
         {
             UIManager.Instance?.CloseModal();
             // Open Notebook to Accusation Section
             var notebook = FindAnyObjectByType<InvestigationWorkspaceView>();
-            if (notebook != null)
+            if (notebook != null && !string.IsNullOrEmpty(suspectName))
             {
-                notebook.SelectAccusationSuspect(_activeNpc.CharacterDisplayName);
+                notebook.SelectAccusationSuspect(suspectName);
             }
             UIManager.Instance?.SetState(UIState.InvestigationNotebook);
         }

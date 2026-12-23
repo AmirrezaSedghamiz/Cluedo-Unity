@@ -47,7 +47,7 @@ namespace TomorrowsCrime.Procedural.Debugging
 
         private void Update()
         {
-            if (Input.GetKeyDown(KeyCode.F2))
+            if ((Application.isEditor || Debug.isDebugBuild) && Input.GetKeyDown(KeyCode.F2))
             {
                 showUI = !showUI;
             }

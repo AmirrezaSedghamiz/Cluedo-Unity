@@ -3,6 +3,7 @@ using UnityEngine;
 using TomorrowsCrime.Audio;
 using TomorrowsCrime.Core;
 using TomorrowsCrime.Investigation;
+using TomorrowsCrime.Localization;
 using TomorrowsCrime.Simulation;
 using TomorrowsCrime.UI.Core;
 using TomorrowsCrime.UI.Styling;
@@ -18,6 +19,9 @@ namespace TomorrowsCrime.UI.Modals
     {
         private AccusationResult _lastResult;
         private Vector2 _scrollPos = Vector2.zero;
+        private GUIStyle _titleStyle;
+        private GUIStyle _subStyle;
+        private GUIStyle _narrativeStyle;
 
         public void SetResult(AccusationResult result)
         {
@@ -29,17 +33,24 @@ namespace TomorrowsCrime.UI.Modals
             var uiMgr = UIManager.Instance;
             if (uiMgr == null || uiMgr.CurrentState != UIState.CaseResolutionModal || _lastResult == null) return;
 
+            // Virtual-height scaling so resolution modal never clips on short viewports
+            float scale = Screen.height < 620f ? Screen.height / 640f : 1f;
+            float vw = Screen.width / scale;
+            float vh = Screen.height / scale;
+            Matrix4x4 prevMatrix = GUI.matrix;
+            if (scale < 1f) GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
+
             // Fullscreen backdrop
-            Rect fullScreen = new Rect(0, 0, Screen.width, Screen.height);
+            Rect fullScreen = new Rect(0, 0, vw, vh);
             Color backdropColor = _lastResult.IsCorrect
                 ? new Color(0.04f, 0.08f, 0.12f, 0.94f) // Deep Navy victory
                 : new Color(0.12f, 0.04f, 0.04f, 0.94f); // Deep Crimson failure
             UITheme.DrawSolidRect(fullScreen, backdropColor);
 
-            float modalWidth = Mathf.Min(780f, Screen.width - 40f);
-            float modalHeight = Mathf.Min(600f, Screen.height - 40f);
-            float x = (Screen.width - modalWidth) * 0.5f;
-            float y = (Screen.height - modalHeight) * 0.5f;
+            float modalWidth = Mathf.Min(780f, vw - 40f);
+            float modalHeight = Mathf.Min(600f, vh - 40f);
+            float x = (vw - modalWidth) * 0.5f;
+            float y = (vh - modalHeight) * 0.5f;
 
             Rect modalRect = new Rect(x, y, modalWidth, modalHeight);
             UITheme.DrawSolidRect(modalRect, UITheme.ObsidianSurface);
@@ -56,36 +67,61 @@ namespace TomorrowsCrime.UI.Modals
             UITheme.DrawWaxSeal(sealRect);
             GUILayout.Space(70f);
 
+            bool isFa = LocalizationManager.IsPersian;
+
             // Title
-            var titleStyle = new GUIStyle(UITheme.TitleStyle)
+            _titleStyle ??= new GUIStyle(UITheme.TitleStyle)
             {
                 alignment = TextAnchor.MiddleCenter,
-                fontSize = 20,
-                normal = { textColor = _lastResult.IsCorrect ? UITheme.BrassHighlight : UITheme.TieBurgundy }
+                fontSize = 20
             };
-            GUILayout.Label(_lastResult.Title, titleStyle);
+            UITheme.EnsureFont(_titleStyle);
+            _titleStyle.alignment = TextAnchor.MiddleCenter;
+            _titleStyle.normal.textColor = _lastResult.IsCorrect ? UITheme.BrassHighlight : UITheme.TieBurgundy;
+            string resTitle = _lastResult.IsCorrect
+                ? UITheme.T(_lastResult.Title, "پرونده حل شد — قاتل رسوا گردید!")
+                : UITheme.T(_lastResult.Title, "اتهام رد شد — پرونده همچنان باز است");
+            GUILayout.Label(resTitle, _titleStyle);
 
-            var subStyle = new GUIStyle(UITheme.SubHeaderStyle)
+            _subStyle ??= new GUIStyle(UITheme.SubHeaderStyle)
             {
                 alignment = TextAnchor.MiddleCenter,
-                fontSize = 12,
-                normal = { textColor = _lastResult.IsCorrect ? UITheme.PeacockTeal : UITheme.StatusAmber }
+                fontSize = 12
             };
-            GUILayout.Label(_lastResult.IsCorrect ? $"DETECTIVE EVALUATION: {_lastResult.SleuthRank.ToUpper()}" : "CASE REMAINS OPEN", subStyle);
+            UITheme.EnsureFont(_subStyle);
+            _subStyle.alignment = TextAnchor.MiddleCenter;
+            _subStyle.normal.textColor = _lastResult.IsCorrect ? UITheme.PeacockTeal : UITheme.StatusAmber;
+            string rankEn = _lastResult.SleuthRank ?? "Inspector";
+            string rankFa = rankEn switch
+            {
+                string r when r.IndexOf("Master", StringComparison.OrdinalIgnoreCase) >= 0 => "کارآگاه ارشد",
+                string r when r.IndexOf("Senior", StringComparison.OrdinalIgnoreCase) >= 0 => "بازرس ارشد",
+                string r when r.IndexOf("Junior", StringComparison.OrdinalIgnoreCase) >= 0 => "کارآگاه تازه‌کار",
+                string r when r.IndexOf("Inspector", StringComparison.OrdinalIgnoreCase) >= 0 => "بازرس",
+                _ => rankEn
+            };
+            GUILayout.Label(_lastResult.IsCorrect
+                ? UITheme.T($"DETECTIVE EVALUATION: {rankEn.ToUpper()}", $"رتبه کارآگاهی: {rankFa}")
+                : UITheme.T("CASE REMAINS OPEN", "تحقیقات ادامه دارد"), _subStyle);
 
             GUILayout.Space(12f);
-            UITheme.DrawSolidRect(GUILayoutUtility.GetRect(modalWidth - 48f, 1.5f), framePrimary);
-            GUILayout.Space(12f);
+            UITheme.DrawArtDecoDivider(GUILayoutUtility.GetRect(modalWidth - 48f, 12f), framePrimary);
+            GUILayout.Space(10f);
 
             // Narrative Resolution Scroll Box
             _scrollPos = GUILayout.BeginScrollView(_scrollPos, GUILayout.Height(190f));
-            var narrativeStyle = new GUIStyle(UITheme.BodyStyle)
+            _narrativeStyle ??= new GUIStyle(UITheme.BodyStyle)
             {
                 fontSize = 13,
                 wordWrap = true,
                 normal = { textColor = UITheme.TextIvory }
             };
-            GUILayout.Label(_lastResult.DetailedResolution, narrativeStyle);
+            UITheme.EnsureFont(_narrativeStyle);
+            _narrativeStyle.alignment = isFa ? TextAnchor.UpperRight : TextAnchor.UpperLeft;
+            string detailBody = isFa
+                ? UITheme.Shape(UITheme.FormatReadableText(_lastResult.DetailedResolution), 74)
+                : UITheme.FormatReadableText(_lastResult.DetailedResolution);
+            GUILayout.Label(detailBody, _narrativeStyle);
             GUILayout.EndScrollView();
 
             GUILayout.Space(10f);
@@ -95,8 +131,12 @@ namespace TomorrowsCrime.UI.Modals
             {
                 GUILayout.BeginVertical(UITheme.CardStyle);
                 GUILayout.BeginHorizontal();
-                GUILayout.Label($"<b>Time Elapsed:</b> {(int)(_lastResult.SimSeconds / 60f):D2}:{(int)(_lastResult.SimSeconds % 60f):D2}", UITheme.BodyStyle);
-                GUILayout.Label($"<b>Evidence Discovered:</b> {_lastResult.EvidenceDiscoveredCount}", UITheme.BodyStyle);
+                GUILayout.Label(UITheme.T(
+                    $"<b>Time Elapsed:</b> {(int)(_lastResult.SimSeconds / 60f):D2}:{(int)(_lastResult.SimSeconds % 60f):D2}",
+                    $"<b>زمان سپری‌شده:</b> {(int)(_lastResult.SimSeconds / 60f):D2}:{(int)(_lastResult.SimSeconds % 60f):D2}"), UITheme.BodyStyle);
+                GUILayout.Label(UITheme.T(
+                    $"<b>Evidence Discovered:</b> {_lastResult.EvidenceDiscoveredCount}",
+                    $"<b>سرنخ‌های کشف‌شده:</b> {_lastResult.EvidenceDiscoveredCount}"), UITheme.BodyStyle);
                 GUILayout.EndHorizontal();
                 GUILayout.EndVertical();
             }
@@ -107,12 +147,12 @@ namespace TomorrowsCrime.UI.Modals
             GUILayout.BeginHorizontal();
             if (_lastResult.IsCorrect)
             {
-                if (UITheme.DrawLuxeButton(GUILayoutUtility.GetRect(220f, 44f), "PLAY NEXT CASE", isPrimary: true))
+                if (UITheme.DrawLuxeButton(GUILayoutUtility.GetRect(220f, 44f), UITheme.T("PLAY NEXT CASE", "شروع پرونده بعدی"), isPrimary: true))
                 {
                     StartNextInvestigation();
                 }
                 GUILayout.Space(12f);
-                if (UITheme.DrawLuxeButton(GUILayoutUtility.GetRect(220f, 44f), "MAIN MENU", isPrimary: false))
+                if (UITheme.DrawLuxeButton(GUILayoutUtility.GetRect(220f, 44f), UITheme.T("MAIN MENU", "منوی اصلی"), isPrimary: false))
                 {
                     ReturnToMainMenu();
                 }
@@ -122,14 +162,14 @@ namespace TomorrowsCrime.UI.Modals
                 bool isTimeExpired = _lastResult.Title != null && _lastResult.Title.Contains("TIME EXPIRED");
                 if (isTimeExpired)
                 {
-                    if (UITheme.DrawLuxeButton(GUILayoutUtility.GetRect(modalWidth - 48f, 44f), "START NEW INVESTIGATION", isPrimary: true))
+                    if (UITheme.DrawLuxeButton(GUILayoutUtility.GetRect(modalWidth - 48f, 44f), UITheme.T("START NEW INVESTIGATION", "شروع پرونده جدید"), isPrimary: true))
                     {
                         StartNextInvestigation();
                     }
                 }
                 else
                 {
-                    if (UITheme.DrawLuxeButton(GUILayoutUtility.GetRect(modalWidth - 48f, 44f), "RESUME INVESTIGATION", isPrimary: true))
+                    if (UITheme.DrawLuxeButton(GUILayoutUtility.GetRect(modalWidth - 48f, 44f), UITheme.T("RESUME INVESTIGATION", "بازگشت به تحقیقات"), isPrimary: true))
                     {
                         DismissModalOnly();
                     }
@@ -138,6 +178,7 @@ namespace TomorrowsCrime.UI.Modals
             GUILayout.EndHorizontal();
 
             GUILayout.EndArea();
+            GUI.matrix = prevMatrix;
         }
 
         private void StartNextInvestigation()
@@ -157,7 +198,10 @@ namespace TomorrowsCrime.UI.Modals
             }
 
             UIManager.Instance?.SetState(UIState.InGameHUD);
-            UIManager.Instance?.ShowToast("NEW CASE BEGUN", "A fresh investigation has commenced at Meridian House.", UITheme.BrassHighlight);
+            UIManager.Instance?.ShowToast(
+                LocalizationManager.Pick("NEW CASE BEGUN", "پرونده جدید آغاز شد"),
+                LocalizationManager.Pick("A fresh investigation has commenced at Meridian House.", "پرونده جنایی تازه‌ای در هتل مریدین آغاز شد."),
+                UITheme.BrassHighlight);
         }
 
         private void ReturnToMainMenu()

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using TomorrowsCrime.Localization;
 
 namespace TomorrowsCrime.UI.Styling
 {
@@ -71,11 +72,24 @@ namespace TomorrowsCrime.UI.Styling
 
         private static Texture2D LoadTexture(string relativePath)
         {
+            // 1. Prefer Resources so textures load properly in standalone builds
+            string resourceKey = System.IO.Path.ChangeExtension(relativePath, null);
+            var resTex = Resources.Load<Texture2D>(resourceKey);
+            if (resTex != null) return resTex;
+
+#if UNITY_EDITOR
+            // 2. Editor AssetDatabase respects import settings & Linear/sRGB ColorSpace
+            string assetPath = "Assets/_Project/" + relativePath;
+            var editorTex = UnityEditor.AssetDatabase.LoadAssetAtPath<Texture2D>(assetPath);
+            if (editorTex != null) return editorTex;
+#endif
+
+            // 3. Last-resort disk fallback (sRGB)
             string fullPath = System.IO.Path.Combine(Application.dataPath, "_Project", relativePath);
             if (System.IO.File.Exists(fullPath))
             {
                 byte[] bytes = System.IO.File.ReadAllBytes(fullPath);
-                var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false, linear: false);
                 if (tex.LoadImage(bytes)) return tex;
             }
             return null;
@@ -161,7 +175,9 @@ namespace TomorrowsCrime.UI.Styling
         {
             if (WaxSealTexture != null)
             {
+                DrawShadow(rect, 3f, 0.45f);
                 GUI.DrawTexture(rect, WaxSealTexture, ScaleMode.ScaleToFit);
+                DrawBorder(rect, new Color(PolishedBrass.r, PolishedBrass.g, PolishedBrass.b, 0.55f), 1.25f);
             }
             else
             {
@@ -180,15 +196,45 @@ namespace TomorrowsCrime.UI.Styling
             DrawSolidRect(new Rect(rect.xMax - 10f, rect.y, 10f, 2f), BrassHighlight);
 
             Rect titleRect = new Rect(rect.x + 16f, rect.y + 6f, rect.width - 32f, rect.height - 12f);
+            string shapedTitle = Shape(title);
             if (string.IsNullOrEmpty(subtitle))
             {
-                GUI.Label(titleRect, title, TitleStyle);
+                GUI.Label(titleRect, shapedTitle, TitleStyle);
             }
             else
             {
-                GUI.Label(new Rect(rect.x + 16f, rect.y + 4f, rect.width - 32f, 24f), title, TitleStyle);
-                GUI.Label(new Rect(rect.x + 16f, rect.y + 26f, rect.width - 32f, 18f), subtitle, SubHeaderStyle);
+                GUI.Label(new Rect(rect.x + 16f, rect.y + 4f, rect.width - 32f, 24f), shapedTitle, TitleStyle);
+                GUI.Label(new Rect(rect.x + 16f, rect.y + 26f, rect.width - 32f, 18f), Shape(subtitle), SubHeaderStyle);
             }
+        }
+
+        public static void DrawArtDecoDivider(Rect rect, Color color)
+        {
+            float midX = rect.x + rect.width * 0.5f;
+            float midY = rect.y + rect.height * 0.5f;
+            float gap = 10f;
+            if (rect.width > gap * 2f + 4f)
+            {
+                DrawSolidRect(new Rect(rect.x, midY, rect.width * 0.5f - gap, 1.25f), color);
+                DrawSolidRect(new Rect(midX + gap, midY, rect.width * 0.5f - gap, 1.25f), color);
+            }
+            DrawSolidRect(new Rect(midX - 3f, midY - 2.5f, 6f, 6f), BrassHighlight);
+        }
+
+        public static float EaseOutCubic(float t)
+        {
+            t = Mathf.Clamp01(t);
+            float f = 1f - t;
+            return 1f - f * f * f;
+        }
+
+        public static float EaseOutBack(float t)
+        {
+            t = Mathf.Clamp01(t);
+            const float c1 = 1.70158f;
+            const float c3 = c1 + 1f;
+            float f = t - 1f;
+            return 1f + c3 * f * f * f + c1 * f * f;
         }
 
         public static bool DrawLuxeButton(Rect rect, string text, bool isPrimary = false)
@@ -196,23 +242,37 @@ namespace TomorrowsCrime.UI.Styling
             bool isHovered = rect.Contains(Event.current.mousePosition);
             Color bgColor = isPrimary
                 ? (isHovered ? BrassHighlight : PolishedBrass)
-                : (isHovered ? ObsidianSurfaceLight : ObsidianSurface);
+                : (isHovered ? new Color(0.14f, 0.19f, 0.26f, 0.96f) : new Color(0.06f, 0.09f, 0.13f, 0.92f));
 
             Color textColor = isPrimary ? MeridianMidnight : (isHovered ? BrassHighlight : TextIvory);
-            Color borderColor = isPrimary ? PolishedBrass : (isHovered ? BrassHighlight : BorderSubtle);
+            Color borderColor = isPrimary ? BrassHighlight : (isHovered ? BrassHighlight : new Color(PolishedBrass.r, PolishedBrass.g, PolishedBrass.b, 0.42f));
 
-            DrawSolidRect(rect, bgColor);
-            DrawOrnateFrame(rect, borderColor, isHovered ? BrassHighlight : PolishedBrass, isPrimary ? 2f : 1f);
-
-            var style = new GUIStyle(GUI.skin.label)
+            if (isHovered)
             {
-                fontSize = isPrimary ? 14 : 13,
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleCenter,
-                normal = { textColor = textColor }
-            };
+                DrawShadow(rect, 3f, 0.35f);
+            }
+            DrawSolidRect(rect, bgColor);
+            // Subtle top inner bevel highlight
+            DrawSolidRect(new Rect(rect.x + 1f, rect.y + 1f, rect.width - 2f, 1f),
+                isPrimary ? new Color(1f, 0.97f, 0.85f, 0.45f) : new Color(1f, 1f, 1f, isHovered ? 0.14f : 0.06f));
+            DrawOrnateFrame(rect, borderColor, isHovered ? BrassHighlight : PolishedBrass, isPrimary ? 1.8f : 1f);
 
-            GUI.Label(rect, text, style);
+            // Tactile gold accent rail on hover for secondary buttons
+            if (!isPrimary && isHovered)
+            {
+                DrawSolidRect(new Rect(rect.x + 2f, rect.y + 4f, 3.5f, rect.height - 8f), BrassHighlight);
+            }
+
+            _luxeButtonLabelStyle ??= new GUIStyle(GUI.skin.label)
+            {
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter
+            };
+            _luxeButtonLabelStyle.font = ActiveFont;
+            _luxeButtonLabelStyle.fontSize = isPrimary ? 14 : 13;
+            _luxeButtonLabelStyle.normal.textColor = textColor;
+
+            GUI.Label(rect, Shape(text), _luxeButtonLabelStyle);
             return GUI.Button(rect, GUIContent.none, GUIStyle.none);
         }
 
@@ -256,23 +316,23 @@ namespace TomorrowsCrime.UI.Styling
             int remSec = (int)(remaining % 60f);
             string timeStr = $"{remMin:D2}:{remSec:D2}";
 
-            var timeStyle = new GUIStyle(GUI.skin.label)
+            _clockTimeStyle ??= new GUIStyle(GUI.skin.label)
             {
                 fontSize = 24,
                 fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleLeft,
-                normal = { textColor = timeColor }
+                alignment = TextAnchor.MiddleLeft
             };
-            GUI.Label(new Rect(textX, rect.y + 6f, textWidth, 26f), timeStr, timeStyle);
+            _clockTimeStyle.normal.textColor = timeColor;
+            GUI.Label(new Rect(textX, rect.y + 6f, textWidth, 26f), timeStr, _clockTimeStyle);
 
-            var metaStyle = new GUIStyle(GUI.skin.label)
+            _clockMetaStyle ??= new GUIStyle(GUI.skin.label)
             {
                 fontSize = 10,
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleLeft,
                 normal = { textColor = TextMuted }
             };
-            GUI.Label(new Rect(textX, rect.y + 30f, textWidth, 16f), $"LOOP {loopIndex} • <color=#{ColorUtility.ToHtmlStringRGB(timeColor)}>{urgencyLabel}</color>", metaStyle);
+            GUI.Label(new Rect(textX, rect.y + 30f, textWidth, 16f), $"LOOP {loopIndex} • <color=#{ColorUtility.ToHtmlStringRGB(timeColor)}>{urgencyLabel}</color>", _clockMetaStyle);
 
             // Bottom Progress Bar
             float barHeight = 4f;
@@ -310,26 +370,34 @@ namespace TomorrowsCrime.UI.Styling
                 // Prompt Plaque below (dynamically sized to fit full prompt text without clipping)
                 if (!string.IsNullOrEmpty(prompt))
                 {
-                    float pWidth = Mathf.Clamp(prompt.Length * 8.5f + 40f, 220f, 440f);
+                    string displayPrompt = LocalizationManager.IsPersian
+                        ? LocalizationManager.TranslateText(prompt)
+                        : prompt.ToUpper();
+                    float pWidth = Mathf.Clamp(displayPrompt.Length * 9.2f + 44f, 220f, 460f);
                     float pHeight = 32f;
                     Rect promptRect = new Rect(center.x - pWidth * 0.5f, center.y + 24f, pWidth, pHeight);
                     DrawShadow(promptRect, 3f, 0.50f);
                     DrawSolidRect(promptRect, new Color(ObsidianSurface.r, ObsidianSurface.g, ObsidianSurface.b, 0.94f));
                     DrawBorder(promptRect, PolishedBrass, 1.5f);
 
-                    var pStyle = new GUIStyle(GUI.skin.label)
+                    _reticlePromptStyle ??= new GUIStyle(GUI.skin.label)
                     {
                         fontSize = 12,
                         fontStyle = FontStyle.Bold,
                         alignment = TextAnchor.MiddleCenter,
                         normal = { textColor = TextIvory }
                     };
-                    GUI.Label(promptRect, prompt.ToUpper(), pStyle);
+                    _reticlePromptStyle.font = ActiveFont;
+                    GUI.Label(promptRect, Shape(displayPrompt), _reticlePromptStyle);
                 }
             }
         }
 
         // --- 5. STYLES DEFINITIONS ---
+        private static GUIStyle _luxeButtonLabelStyle;
+        private static GUIStyle _clockTimeStyle;
+        private static GUIStyle _clockMetaStyle;
+        private static GUIStyle _reticlePromptStyle;
         private static GUIStyle _titleStyle;
         private static GUIStyle _headerStyle;
         private static GUIStyle _subHeaderStyle;
@@ -343,80 +411,201 @@ namespace TomorrowsCrime.UI.Styling
         private static GUIStyle _cardStyle;
         private static GUIStyle _cardSelectedStyle;
         private static GUIStyle _badgeStyle;
+        private static GUIStyle _compactButtonStyle;
+        private static GUIStyle _compactPrimaryButtonStyle;
+        private static GUIStyle _photoFallbackStyle;
+        private static readonly Dictionary<string, Texture2D> _visualAssetCache = new();
+        private static Font _bilingualFont;
+        private static bool _fontResolved;
 
-        public static GUIStyle TitleStyle => _titleStyle ??= new GUIStyle(GUI.skin.label)
+        /// <summary>
+        /// Dynamic OS TrueType font with complete Persian Presentation Forms A/B + Latin glyph coverage.
+        /// Guarantees crisp, zero-missing-glyph Persian & English rendering across all Unity IMGUI controls.
+        /// </summary>
+        public static Font ActiveFont
         {
-            fontSize = 24,
-            fontStyle = FontStyle.Bold,
-            normal = { textColor = PolishedBrass },
-            alignment = TextAnchor.MiddleLeft
-        };
+            get
+            {
+                if (!_fontResolved)
+                {
+                    _fontResolved = true;
+                    try
+                    {
+                        _bilingualFont = Font.CreateDynamicFontFromOSFont(new[] { "Tahoma", "Segoe UI", "Arial" }, 14);
+                    }
+                    catch
+                    {
+                        _bilingualFont = null;
+                    }
+                }
+                return _bilingualFont;
+            }
+        }
 
-        public static GUIStyle HeaderStyle => _headerStyle ??= new GUIStyle(GUI.skin.label)
+        public static string T(string english, string persian, int wrapChars = 0)
         {
-            fontSize = 18,
-            fontStyle = FontStyle.Bold,
-            normal = { textColor = TextIvory },
-            alignment = TextAnchor.MiddleLeft
-        };
+            return LocalizationManager.Display(english, persian, wrapChars);
+        }
 
-        public static GUIStyle SubHeaderStyle => _subHeaderStyle ??= new GUIStyle(GUI.skin.label)
+        public static string Shape(string text, int wrapChars = 0)
         {
-            fontSize = 14,
-            fontStyle = FontStyle.Bold,
-            normal = { textColor = PolishedBrass },
-            alignment = TextAnchor.MiddleLeft
-        };
+            return LocalizationManager.ShapeIfNeeded(text, wrapChars);
+        }
 
-        public static GUIStyle BodyStyle => _bodyStyle ??= new GUIStyle(GUI.skin.label)
+        public static GUIStyle EnsureFont(GUIStyle style)
         {
-            fontSize = 13,
-            normal = { textColor = TextIvory },
-            wordWrap = true,
-            richText = true
-        };
+            if (style != null && ActiveFont != null && style.font != ActiveFont)
+            {
+                style.font = ActiveFont;
+            }
+            return style;
+        }
 
-        public static GUIStyle BodyMutedStyle => _bodyMutedStyle ??= new GUIStyle(GUI.skin.label)
+        public static GUIStyle TitleStyle
+        {
+            get
+            {
+                _titleStyle ??= new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 24,
+                    fontStyle = FontStyle.Bold,
+                    normal = { textColor = PolishedBrass },
+                    alignment = TextAnchor.MiddleLeft
+                };
+                _titleStyle.alignment = LocalizationManager.IsPersian ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft;
+                return EnsureFont(_titleStyle);
+            }
+        }
+
+        public static GUIStyle HeaderStyle
+        {
+            get
+            {
+                _headerStyle ??= new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 18,
+                    fontStyle = FontStyle.Bold,
+                    normal = { textColor = TextIvory },
+                    alignment = TextAnchor.MiddleLeft
+                };
+                _headerStyle.alignment = LocalizationManager.IsPersian ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft;
+                return EnsureFont(_headerStyle);
+            }
+        }
+
+        public static GUIStyle SubHeaderStyle
+        {
+            get
+            {
+                _subHeaderStyle ??= new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 14,
+                    fontStyle = FontStyle.Bold,
+                    normal = { textColor = PolishedBrass },
+                    alignment = TextAnchor.MiddleLeft
+                };
+                _subHeaderStyle.alignment = LocalizationManager.IsPersian ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft;
+                return EnsureFont(_subHeaderStyle);
+            }
+        }
+
+        public static GUIStyle BodyStyle
+        {
+            get
+            {
+                _bodyStyle ??= new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 13,
+                    normal = { textColor = TextIvory },
+                    wordWrap = true,
+                    richText = true
+                };
+                _bodyStyle.alignment = LocalizationManager.IsPersian ? TextAnchor.UpperRight : TextAnchor.UpperLeft;
+                return EnsureFont(_bodyStyle);
+            }
+        }
+
+        public static GUIStyle BodyMutedStyle
+        {
+            get
+            {
+                _bodyMutedStyle ??= new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 12,
+                    normal = { textColor = TextMuted },
+                    wordWrap = true,
+                    richText = true
+                };
+                _bodyMutedStyle.alignment = LocalizationManager.IsPersian ? TextAnchor.UpperRight : TextAnchor.UpperLeft;
+                return EnsureFont(_bodyMutedStyle);
+            }
+        }
+
+        public static GUIStyle PaperBodyStyle
+        {
+            get
+            {
+                _paperBodyStyle ??= new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 13,
+                    normal = { textColor = TextDarkInk },
+                    wordWrap = true,
+                    richText = true
+                };
+                _paperBodyStyle.alignment = LocalizationManager.IsPersian ? TextAnchor.UpperRight : TextAnchor.UpperLeft;
+                return EnsureFont(_paperBodyStyle);
+            }
+        }
+
+        public static GUIStyle ButtonStyle => EnsureFont(_buttonStyle ??= new GUIStyle(GUI.skin.button)
         {
             fontSize = 12,
-            normal = { textColor = TextMuted },
-            wordWrap = true,
-            richText = true
-        };
-
-        public static GUIStyle PaperBodyStyle => _paperBodyStyle ??= new GUIStyle(GUI.skin.label)
-        {
-            fontSize = 13,
-            normal = { textColor = TextDarkInk },
-            wordWrap = true,
-            richText = true
-        };
-
-        public static GUIStyle ButtonStyle => _buttonStyle ??= new GUIStyle(GUI.skin.button)
-        {
-            fontSize = 13,
             fontStyle = FontStyle.Bold,
             alignment = TextAnchor.MiddleCenter,
             normal = { textColor = TextIvory, background = GetSolidTexture(ObsidianSurfaceLight) },
-            hover = { textColor = BrassHighlight, background = GetSolidTexture(new Color(0.18f, 0.21f, 0.28f, 0.98f)) },
+            hover = { textColor = BrassHighlight, background = GetSolidTexture(new Color(0.18f, 0.22f, 0.30f, 0.98f)) },
             active = { textColor = PolishedBrass, background = GetSolidTexture(MeridianMidnight) },
             border = new RectOffset(0, 0, 0, 0),
-            padding = new RectOffset(14, 14, 8, 8)
-        };
+            padding = new RectOffset(10, 10, 3, 3)
+        });
 
-        public static GUIStyle PrimaryButtonStyle => _primaryButtonStyle ??= new GUIStyle(GUI.skin.button)
+        public static GUIStyle PrimaryButtonStyle => EnsureFont(_primaryButtonStyle ??= new GUIStyle(GUI.skin.button)
         {
-            fontSize = 13,
+            fontSize = 12,
             fontStyle = FontStyle.Bold,
             alignment = TextAnchor.MiddleCenter,
             normal = { textColor = MeridianMidnight, background = GetSolidTexture(PolishedBrass) },
             hover = { textColor = MeridianMidnight, background = GetSolidTexture(BrassHighlight) },
             active = { textColor = TextIvory, background = GetSolidTexture(StatusAmber) },
             border = new RectOffset(0, 0, 0, 0),
-            padding = new RectOffset(16, 16, 8, 8)
-        };
+            padding = new RectOffset(12, 12, 3, 3)
+        });
 
-        public static GUIStyle TabButtonStyle => _tabButtonStyle ??= new GUIStyle(GUI.skin.button)
+        public static GUIStyle CompactButtonStyle => EnsureFont(_compactButtonStyle ??= new GUIStyle(GUI.skin.button)
+        {
+            fontSize = 11,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter,
+            normal = { textColor = TextIvory, background = GetSolidTexture(ObsidianSurfaceLight) },
+            hover = { textColor = BrassHighlight, background = GetSolidTexture(new Color(0.20f, 0.24f, 0.32f, 0.98f)) },
+            active = { textColor = PolishedBrass, background = GetSolidTexture(MeridianMidnight) },
+            border = new RectOffset(0, 0, 0, 0),
+            padding = new RectOffset(8, 8, 2, 2)
+        });
+
+        public static GUIStyle CompactPrimaryButtonStyle => EnsureFont(_compactPrimaryButtonStyle ??= new GUIStyle(GUI.skin.button)
+        {
+            fontSize = 11,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter,
+            normal = { textColor = MeridianMidnight, background = GetSolidTexture(PolishedBrass) },
+            hover = { textColor = MeridianMidnight, background = GetSolidTexture(BrassHighlight) },
+            active = { textColor = TextIvory, background = GetSolidTexture(StatusAmber) },
+            border = new RectOffset(0, 0, 0, 0),
+            padding = new RectOffset(8, 8, 2, 2)
+        });
+
+        public static GUIStyle TabButtonStyle => EnsureFont(_tabButtonStyle ??= new GUIStyle(GUI.skin.button)
         {
             fontSize = 13,
             fontStyle = FontStyle.Normal,
@@ -425,9 +614,9 @@ namespace TomorrowsCrime.UI.Styling
             hover = { textColor = TextIvory, background = GetSolidTexture(ObsidianSurfaceLight) },
             active = { textColor = PolishedBrass, background = GetSolidTexture(MeridianMidnight) },
             padding = new RectOffset(16, 12, 10, 10)
-        };
+        });
 
-        public static GUIStyle ActiveTabButtonStyle => _activeTabButtonStyle ??= new GUIStyle(GUI.skin.button)
+        public static GUIStyle ActiveTabButtonStyle => EnsureFont(_activeTabButtonStyle ??= new GUIStyle(GUI.skin.button)
         {
             fontSize = 13,
             fontStyle = FontStyle.Bold,
@@ -436,29 +625,175 @@ namespace TomorrowsCrime.UI.Styling
             hover = { textColor = BrassHighlight, background = GetSolidTexture(MeridianMidnight) },
             active = { textColor = PolishedBrass, background = GetSolidTexture(MeridianMidnight) },
             padding = new RectOffset(16, 12, 10, 10)
-        };
+        });
 
-        public static GUIStyle CardStyle => _cardStyle ??= new GUIStyle(GUI.skin.box)
+        public static GUIStyle CardStyle => EnsureFont(_cardStyle ??= new GUIStyle(GUI.skin.box)
         {
             normal = { textColor = TextIvory, background = GetSolidTexture(ObsidianSurface) },
             padding = new RectOffset(12, 12, 10, 10),
             margin = new RectOffset(0, 0, 4, 4)
-        };
+        });
 
-        public static GUIStyle CardSelectedStyle => _cardSelectedStyle ??= new GUIStyle(GUI.skin.box)
+        public static GUIStyle CardSelectedStyle => EnsureFont(_cardSelectedStyle ??= new GUIStyle(GUI.skin.box)
         {
             normal = { textColor = TextIvory, background = GetSolidTexture(ObsidianSurfaceLight) },
             padding = new RectOffset(12, 12, 10, 10),
             margin = new RectOffset(0, 0, 4, 4)
-        };
+        });
 
-        public static GUIStyle BadgeStyle => _badgeStyle ??= new GUIStyle(GUI.skin.box)
+        public static GUIStyle BadgeStyle => EnsureFont(_badgeStyle ??= new GUIStyle(GUI.skin.box)
         {
             fontSize = 10,
             fontStyle = FontStyle.Bold,
             alignment = TextAnchor.MiddleCenter,
             normal = { textColor = MeridianMidnight, background = GetSolidTexture(PolishedBrass) },
-            padding = new RectOffset(6, 6, 2, 2)
-        };
+            padding = new RectOffset(8, 8, 2, 2)
+        });
+
+        // --- 6. VISUAL DOSSIER ASSET CATALOG & HUMANIZER ---
+        private static Texture2D LoadCachedVisual(string resourcePath)
+        {
+            if (string.IsNullOrEmpty(resourcePath)) return null;
+            if (_visualAssetCache.TryGetValue(resourcePath, out var cached)) return cached;
+
+            var tex = Resources.Load<Texture2D>(resourcePath);
+#if UNITY_EDITOR
+            if (tex == null)
+            {
+                tex = UnityEditor.AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/_Project/Resources/" + resourcePath + ".png");
+            }
+#endif
+            _visualAssetCache[resourcePath] = tex;
+            return tex;
+        }
+
+        public static Texture2D LoadCharacterPortrait(string idOrDisplayName)
+        {
+            if (string.IsNullOrWhiteSpace(idOrDisplayName)) return null;
+            string s = idOrDisplayName.Trim().ToLowerInvariant();
+            string key;
+            if (s.StartsWith("npc_")) key = s;
+            else if (s.Contains("pierre")) key = "npc_concierge_pierre";
+            else if (s.Contains("celeste") || s.Contains("moreau")) key = "npc_receptionist_celeste";
+            else if (s.Contains("marcel") || s.Contains("chef")) key = "npc_chef_marcel";
+            else if (s.Contains("clara")) key = "npc_maid_clara";
+            else if (s.Contains("otto") || s.Contains("krause") || s.Contains("engineer")) key = "npc_engineer_otto";
+            else if (s.Contains("adler") || s.Contains("julian") || s.Contains("manager")) key = "npc_manager_adler";
+            else if (s.Contains("harrington") || s.Contains("lord")) key = "npc_lord_harrington";
+            else if (s.Contains("valerie") || s.Contains("madame")) key = "npc_madame_valerie";
+            else if (s.Contains("sterling") || s.Contains("doctor") || s.Contains("dr.")) key = "npc_dr_sterling";
+            else if (s.Contains("monroe") || s.Contains("vivian") || s.Contains("journalist")) key = "npc_journalist_monroe";
+            else if (s.Contains("vance") && s.Contains("inspector")) key = "npc_police_vance";
+            else if (s.Contains("miller")) key = "npc_police_miller";
+            else if (s.Contains("hayes")) key = "npc_police_hayes";
+            else if (s.Contains("arthur") || s.Contains("finch")) key = "npc_assistant_arthur";
+            else key = s;
+
+            return LoadCachedVisual("UI/Portraits/" + key);
+        }
+
+        public static Texture2D LoadEvidenceThumbnail(string idOrName, string category = null)
+        {
+            string s = ((idOrName ?? "") + " " + (category ?? "")).ToLowerInvariant();
+            string key;
+            if (s.Contains("cleaver") || s.Contains("knife") || s.Contains("blade")) key = "ev_weapon_cleaver";
+            else if (s.Contains("candlestick") || s.Contains("brass candle")) key = "ev_weapon_candlestick";
+            else if (s.Contains("poison") || s.Contains("vial") || s.Contains("cyanide") || s.Contains("tincture")) key = "ev_weapon_poison";
+            else if (s.Contains("wrench") || s.Contains("pipe")) key = "ev_weapon_wrench";
+            else if (s.Contains("key")) key = "ev_item_key";
+            else if (s.Contains("forensic") || s.Contains("autopsy") || s.Contains("body") || s.Contains("wound") || s.Contains("time & access")) key = "ev_item_forensics";
+            else if (s.Contains("dispatch") || s.Contains("letter") || s.Contains("note") || s.Contains("document") || s.Contains("blackmail") || s.Contains("ledger") || s.Contains("will") || s.Contains("register")) key = "ev_item_document";
+            else key = "ev_item_generic";
+
+            return LoadCachedVisual("UI/Evidence/" + key);
+        }
+
+        public static Texture2D LoadRoomThumbnail(string roomNameOrId)
+        {
+            string s = (roomNameOrId ?? "").ToLowerInvariant();
+            string key;
+            if (s.Contains("102")) key = "room_102";
+            else if (s.Contains("101")) key = "room_101";
+            else if (s.Contains("103")) key = "room_103";
+            else if (s.Contains("office") || s.Contains("executive")) key = "room_office";
+            else if (s.Contains("utility") || s.Contains("boiler") || s.Contains("maintenance")) key = "room_utility";
+            else if (s.Contains("dining")) key = "room_dining";
+            else if (s.Contains("kitchen") || s.Contains("scullery")) key = "room_kitchen";
+            else key = "room_102";
+
+            return LoadCachedVisual("UI/Rooms/" + key);
+        }
+
+        public static Texture2D LoadMotiveThumbnail(string motiveName)
+        {
+            string s = (motiveName ?? "").ToLowerInvariant();
+            string key;
+            if (s.Contains("blackmail")) key = "motive_blackmail";
+            else if (s.Contains("embezzle") || s.Contains("financial")) key = "motive_embezzlement";
+            else if (s.Contains("inherit") || s.Contains("family")) key = "motive_inheritance";
+            else if (s.Contains("patent") || s.Contains("industrial")) key = "motive_patents";
+            else if (s.Contains("jewel") || s.Contains("contraband")) key = "motive_jewels";
+            else key = "motive_blackmail";
+
+            return LoadCachedVisual("UI/Motives/" + key);
+        }
+
+        public static void DrawFramedPhoto(Rect rect, Texture2D tex, string fallbackCaption = "", bool isSelected = false)
+        {
+            DrawShadow(rect, 3f, 0.42f);
+            DrawSolidRect(rect, new Color(0.05f, 0.07f, 0.10f, 1f));
+            if (tex != null)
+            {
+                GUI.DrawTexture(new Rect(rect.x + 2f, rect.y + 2f, rect.width - 4f, rect.height - 4f), tex, ScaleMode.ScaleAndCrop);
+            }
+            else if (!string.IsNullOrEmpty(fallbackCaption))
+            {
+                _photoFallbackStyle ??= new GUIStyle(GUI.skin.label)
+                {
+                    alignment = TextAnchor.MiddleCenter,
+                    fontSize = 10,
+                    fontStyle = FontStyle.Bold,
+                    wordWrap = true,
+                    normal = { textColor = TextGold }
+                };
+                GUI.Label(rect, fallbackCaption.ToUpper(), _photoFallbackStyle);
+            }
+            DrawBorder(rect, isSelected ? BrassHighlight : new Color(PolishedBrass.r, PolishedBrass.g, PolishedBrass.b, 0.65f), isSelected ? 2.5f : 1.25f);
+        }
+
+        /// <summary>
+        /// Replaces internal procedural IDs (e.g., room_guest_101, obj_key_room_101, BluntForceCandlestick)
+        /// with polished, human-readable Meridian House names for display in UI screens.
+        /// </summary>
+        public static string FormatReadableText(string raw)
+        {
+            if (string.IsNullOrEmpty(raw)) return string.Empty;
+            string s = raw;
+            s = s.Replace("room_guest_101", "Room 101 (Guest Suite)");
+            s = s.Replace("room_guest_102", "Room 102 (VIP Suite)");
+            s = s.Replace("room_guest_103", "Room 103 (Dr. Sterling Suite)");
+            s = s.Replace("room_staff_office", "Executive Staff Office");
+            s = s.Replace("room_utility", "Maintenance & Boiler Room");
+            s = s.Replace("room_dining", "Grand Dining Hall");
+            s = s.Replace("room_kitchen", "Hotel Kitchen & Scullery");
+            s = s.Replace("room_lobby", "Grand Lobby");
+            s = s.Replace("room_reception", "Front Reception Desk");
+            s = s.Replace("room_library", "Grand Library");
+            s = s.Replace("room_housekeeping", "Housekeeping Storage");
+            s = s.Replace("obj_key_room_101", "Room 101 Brass Keycard");
+            s = s.Replace("obj_key_room_102", "Room 102 VIP Keycard");
+            s = s.Replace("obj_key_room_103", "Room 103 Suite Keycard");
+            s = s.Replace("obj_key_staff_office", "Executive Office Keycard");
+            s = s.Replace("obj_key_utility", "Boiler Room Keycard");
+            s = s.Replace("BluntForceCandlestick", "Blunt Force — Brass Candlestick");
+            s = s.Replace("BluntForceWrench", "Blunt Force — Steel Pipe Wrench");
+            s = s.Replace("PoisonTincture", "Cyanide Poison Tincture");
+            s = s.Replace("SharpCleaver", "Sharp Blade — Meat Cleaver");
+            if (LocalizationManager.IsPersian)
+            {
+                s = LocalizationManager.TranslateDynamicTerms(s);
+            }
+            return s;
+        }
     }
 }
