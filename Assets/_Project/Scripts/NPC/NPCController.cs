@@ -56,7 +56,9 @@ namespace TomorrowsCrime.NPC
         public TomorrowsCrime.Procedural.NPCs.NPCRole? Role => profile != null ? profile.Role : (TomorrowsCrime.Procedural.NPCs.NPCRole?)null;
 
         // IInteractable Implementation
-        public string InteractionPrompt => $"Question {CharacterDisplayName} [E]";
+        public string InteractionPrompt => Role == TomorrowsCrime.Procedural.NPCs.NPCRole.DetectiveAssistant
+            ? $"Consult Partner {CharacterDisplayName} [E]"
+            : $"Question {CharacterDisplayName} [E]";
         public bool CanInteract => true;
 
         public void Interact(GameObject interactor)

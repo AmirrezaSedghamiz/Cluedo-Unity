@@ -16,7 +16,8 @@ namespace TomorrowsCrime.Procedural.NPCs
         SocietyLady,
         DoctorGuest,
         JournalistGuest,
-        PoliceOfficer
+        PoliceOfficer,
+        DetectiveAssistant
     }
 
     [Serializable]

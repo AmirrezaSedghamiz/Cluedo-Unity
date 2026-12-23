@@ -139,17 +139,68 @@ namespace TomorrowsCrime.Procedural.NPCs
                 }
             }
 
-            // 3. Crime Scene Police Officers (3 officers patrolling the active crime scene)
+            // 3. Crime Scene Police Officers & Partner Arthur Finch (strictly clear of doorways, furniture, body & player spawn)
             if (groundTruth != null)
             {
                 Vector3 bodyPos = groundTruth.CrimeSceneBodyPosition;
                 string sceneRoomId = groundTruth.CrimeSceneRoomId ?? "room_guest_102";
                 string adjCorridor = bodyPos.y >= 4.0f ? "room_upper_corridor" : "room_corridor_ground";
+                RoomDefinition sceneRoom = rooms?.Find(r => r.RoomId == sceneRoomId);
+                List<Vector3> doorways = CollectRoomDoorways(sceneRoomId, rooms);
+                var occupied = new List<Vector3>
+                {
+                    GetCrimeScenePlayerSpawnPosition(groundTruth, rooms)
+                };
+
+                float y = bodyPos.y;
+                Vector3 desiredVance, desiredMiller, desiredHayes, desiredArthur;
+                switch (sceneRoomId)
+                {
+                    case "room_guest_101":
+                        desiredArthur = new Vector3(2.55f, y, 6.20f);
+                        desiredVance = new Vector3(-2.35f, y, 6.45f);
+                        desiredMiller = new Vector3(0.25f, y, 7.25f);
+                        desiredHayes = new Vector3(-2.55f, y, 4.35f);
+                        break;
+                    case "room_guest_102":
+                        desiredArthur = new Vector3(12.65f, y, 6.75f);
+                        desiredVance = new Vector3(7.45f, y, 6.40f);
+                        desiredMiller = new Vector3(10.30f, y, 7.35f);
+                        desiredHayes = new Vector3(7.45f, y, 4.35f);
+                        break;
+                    case "room_staff_office":
+                        desiredArthur = new Vector3(21.35f, y, 2.15f);
+                        desiredVance = new Vector3(19.10f, y, 6.10f);
+                        desiredMiller = new Vector3(23.35f, y, 3.55f);
+                        desiredHayes = new Vector3(20.65f, y, 1.15f);
+                        break;
+                    case "room_utility":
+                        desiredArthur = new Vector3(21.65f, y, -2.05f);
+                        desiredVance = new Vector3(20.65f, y, -1.25f);
+                        desiredMiller = new Vector3(22.05f, y, -5.35f);
+                        desiredHayes = new Vector3(18.45f, y, -5.35f);
+                        break;
+                    default:
+                        desiredArthur = bodyPos + new Vector3(1.55f, 0f, 1.05f);
+                        desiredVance = bodyPos + new Vector3(-1.45f, 0f, 0.55f);
+                        desiredMiller = bodyPos + new Vector3(1.45f, 0f, 0.25f);
+                        desiredHayes = bodyPos + new Vector3(-1.05f, 0f, -1.15f);
+                        break;
+                }
+
+                Vector3 vancePos = ResolveSafeCrimeScenePosition(desiredVance, sceneRoom, doorways, bodyPos, occupied);
+                occupied.Add(vancePos);
+                Vector3 millerPos = ResolveSafeCrimeScenePosition(desiredMiller, sceneRoom, doorways, bodyPos, occupied);
+                occupied.Add(millerPos);
+                Vector3 hayesPos = ResolveSafeCrimeScenePosition(desiredHayes, sceneRoom, doorways, bodyPos, occupied);
+                occupied.Add(hayesPos);
+                Vector3 arthurPos = ResolveSafeCrimeScenePosition(desiredArthur, sceneRoom, doorways, bodyPos, occupied);
+                occupied.Add(arthurPos);
 
                 var vance = new NPCProfile("npc_police_vance", "Inspector Vance", NPCRole.PoliceOfficer, 46, sceneRoomId)
                 {
-                    BaselinePosition = bodyPos + new Vector3(-1.45f, 0f, 0.55f),
-                    BaselineRotation = new Vector3(0f, 120f, 0f),
+                    BaselinePosition = vancePos,
+                    BaselineRotation = FaceHorizontalTarget(vancePos, bodyPos),
                     MaterialKey = "UniformNavy",
                     Personality = { Sociability = 0.7f, Caution = 0.9f, Curiosity = 0.9f, Honesty = 1.0f },
                     PermittedRoomIds = { sceneRoomId, adjCorridor, "room_lobby" }
@@ -158,8 +209,8 @@ namespace TomorrowsCrime.Procedural.NPCs
 
                 var miller = new NPCProfile("npc_police_miller", "Officer Miller", NPCRole.PoliceOfficer, 34, sceneRoomId)
                 {
-                    BaselinePosition = bodyPos + new Vector3(1.45f, 0f, 0.25f),
-                    BaselineRotation = new Vector3(0f, -65f, 0f),
+                    BaselinePosition = millerPos,
+                    BaselineRotation = FaceHorizontalTarget(millerPos, bodyPos),
                     MaterialKey = "UniformNavy",
                     Personality = { Sociability = 0.6f, Caution = 0.85f, Curiosity = 0.8f, Honesty = 1.0f },
                     PermittedRoomIds = { sceneRoomId, adjCorridor, "room_lobby" }
@@ -168,21 +219,296 @@ namespace TomorrowsCrime.Procedural.NPCs
 
                 var hayes = new NPCProfile("npc_police_hayes", "Officer Hayes", NPCRole.PoliceOfficer, 29, sceneRoomId)
                 {
-                    BaselinePosition = bodyPos + new Vector3(-1.05f, 0f, -1.15f),
-                    BaselineRotation = new Vector3(0f, 25f, 0f),
+                    BaselinePosition = hayesPos,
+                    BaselineRotation = FaceHorizontalTarget(hayesPos, bodyPos),
                     MaterialKey = "UniformNavy",
                     Personality = { Sociability = 0.8f, Caution = 0.75f, Curiosity = 0.7f, Honesty = 1.0f },
                     PermittedRoomIds = { sceneRoomId, adjCorridor, "room_lobby" }
                 };
                 roster.Add(hayes);
+
+                // 4. Detective's Scotland Yard Investigative Partner (Balanced Cluedo Guide & Companion)
+                var arthur = new NPCProfile("npc_assistant_arthur", "Arthur Finch", NPCRole.DetectiveAssistant, 32, sceneRoomId)
+                {
+                    BaselinePosition = arthurPos,
+                    BaselineRotation = FaceHorizontalTarget(arthurPos, bodyPos),
+                    MaterialKey = "WoodWalnut",
+                    Personality = { Sociability = 0.85f, Caution = 0.80f, Curiosity = 0.95f, Honesty = 1.0f },
+                    PermittedRoomIds = { sceneRoomId, adjCorridor, "room_lobby", "room_reception", "room_upper_corridor" }
+                };
+                roster.Add(arthur);
             }
 
             return roster;
         }
 
-        public static Dictionary<string, NPCRoutinePlan> GenerateRoutines(List<NPCProfile> roster, SeededRandom rng, MysteryGroundTruth groundTruth = null)
+        public static List<Vector3> CollectRoomDoorways(string roomId, List<RoomDefinition> rooms)
+        {
+            var doorways = new List<Vector3>();
+            if (string.IsNullOrEmpty(roomId) || rooms == null) return doorways;
+
+            for (int i = 0; i < rooms.Count; i++)
+            {
+                var r = rooms[i];
+                if (r?.Connections == null) continue;
+                for (int j = 0; j < r.Connections.Count; j++)
+                {
+                    var conn = r.Connections[j];
+                    if (conn == null) continue;
+                    if (conn.FromRoomId == roomId || conn.ToRoomId == roomId)
+                    {
+                        doorways.Add(conn.WorldPosition);
+                    }
+                }
+            }
+
+            return doorways;
+        }
+
+        public static Vector3 GetCrimeScenePlayerSpawnPosition(MysteryGroundTruth groundTruth, List<RoomDefinition> rooms)
+        {
+            if (groundTruth == null) return Vector3.zero;
+
+            Vector3 bodyPos = groundTruth.CrimeSceneBodyPosition;
+            string sceneRoomId = groundTruth.CrimeSceneRoomId ?? "room_guest_102";
+            RoomDefinition sceneRoom = rooms?.Find(r => r.RoomId == sceneRoomId);
+            List<Vector3> doorways = CollectRoomDoorways(sceneRoomId, rooms);
+            float y = bodyPos.y;
+
+            Vector3 desired = sceneRoomId switch
+            {
+                "room_guest_101" => new Vector3(-1.35f, y, 4.65f),
+                "room_guest_102" => new Vector3(11.65f, y, 5.00f),
+                "room_staff_office" => new Vector3(18.60f, y, 1.35f),
+                "room_utility" => new Vector3(18.65f, y, -1.65f),
+                _ => bodyPos + new Vector3(0.65f, 0f, -1.40f)
+            };
+
+            Vector3 safe = ResolveSafeCrimeScenePosition(desired, sceneRoom, doorways, bodyPos, null,
+                minDoorClearance: 2.25f, minBodyClearance: 1.15f, minOccupiedClearance: 0.90f, wallMargin: 0.78f);
+            safe.y = bodyPos.y + 0.12f;
+            return safe;
+        }
+
+        private static List<Bounds> GetCrimeSceneFurnitureExclusions(RoomDefinition room)
+        {
+            var exclusions = new List<Bounds>();
+            if (room == null) return exclusions;
+
+            const float pad = 0.35f;
+            void AddXZ(float minX, float maxX, float minZ, float maxZ)
+            {
+                var center = new Vector3((minX + maxX) * 0.5f, room.Bounds.center.y, (minZ + maxZ) * 0.5f);
+                var size = new Vector3((maxX - minX) + pad * 2f, 4.0f, (maxZ - minZ) + pad * 2f);
+                exclusions.Add(new Bounds(center, size));
+            }
+
+            switch (room.RoomId)
+            {
+                case "room_guest_101":
+                    AddXZ(1.5f, 4.2f, 8.1f, 10.9f);   // Bed
+                    AddXZ(4.0f, 5.4f, 4.9f, 6.7f);    // Writing desk
+                    AddXZ(4.0f, 5.6f, 3.3f, 4.3f);    // Armoire
+                    AddXZ(-4.0f, -0.5f, 8.3f, 11.0f); // En-suite bathroom
+                    break;
+                case "room_guest_102":
+                    AddXZ(11.5f, 14.2f, 8.1f, 10.9f); // Bed
+                    AddXZ(14.0f, 15.4f, 4.9f, 6.7f);  // Writing desk
+                    AddXZ(14.0f, 15.6f, 3.3f, 4.3f);  // Armoire
+                    AddXZ(6.0f, 9.5f, 8.3f, 11.0f);   // En-suite bathroom
+                    AddXZ(8.5f, 10.3f, 4.0f, 5.4f);   // Dressing vanity
+                    break;
+                case "room_staff_office":
+                    AddXZ(20.1f, 22.9f, 4.1f, 5.9f);  // Executive desk
+                    AddXZ(20.8f, 22.2f, 5.9f, 7.1f);  // Chair
+                    AddXZ(24.0f, 25.6f, 1.3f, 2.7f);  // Safe
+                    AddXZ(24.0f, 25.6f, 5.4f, 6.6f);  // Filing cabinet
+                    break;
+                case "room_utility":
+                    AddXZ(22.9f, 25.1f, -5.1f, -2.9f); // Steam boiler
+                    AddXZ(18.6f, 21.4f, -7.6f, -6.0f); // Workbench
+                    break;
+            }
+
+            return exclusions;
+        }
+
+        public static Vector3 ResolveSafeCrimeScenePosition(
+            Vector3 desiredPos,
+            RoomDefinition room,
+            List<Vector3> doorways,
+            Vector3 bodyPos,
+            List<Vector3> occupiedPositions,
+            float minDoorClearance = 2.25f,
+            float minBodyClearance = 1.15f,
+            float minOccupiedClearance = 1.00f,
+            float wallMargin = 0.78f)
+        {
+            float y = bodyPos.y;
+            Vector3 candidateDesired = new Vector3(desiredPos.x, y, desiredPos.z);
+            List<Bounds> exclusions = GetCrimeSceneFurnitureExclusions(room);
+
+            if (IsSafeCrimeSceneCandidate(candidateDesired, room, doorways, bodyPos, occupiedPositions, exclusions,
+                    minDoorClearance, minBodyClearance, minOccupiedClearance, wallMargin, out _))
+            {
+                return candidateDesired;
+            }
+
+            if (room == null)
+            {
+                return PushClearOfDoorwaysXZ(candidateDesired, doorways, minDoorClearance);
+            }
+
+            float minX = room.Bounds.min.x + wallMargin;
+            float maxX = room.Bounds.max.x - wallMargin;
+            float minZ = room.Bounds.min.z + wallMargin;
+            float maxZ = room.Bounds.max.z - wallMargin;
+
+            // Pass 1: Strict clearances; Pass 2: Gently relax body/occupied spacing while strictly preserving doorway clearance & bounds.
+            for (int pass = 0; pass < 2; pass++)
+            {
+                float doorReq = pass == 0 ? minDoorClearance : Mathf.Max(2.20f, minDoorClearance - 0.05f);
+                float bodyReq = pass == 0 ? minBodyClearance : Mathf.Min(minBodyClearance, 0.95f);
+                float occReq = pass == 0 ? minOccupiedClearance : Mathf.Min(minOccupiedClearance, 0.85f);
+
+                bool found = false;
+                Vector3 best = candidateDesired;
+                float bestDistSq = float.MaxValue;
+                float bestDoorDist = -1f;
+
+                for (float x = minX; x <= maxX + 0.001f; x += 0.35f)
+                {
+                    for (float z = minZ; z <= maxZ + 0.001f; z += 0.35f)
+                    {
+                        var p = new Vector3(x, y, z);
+                        if (!IsSafeCrimeSceneCandidate(p, room, doorways, bodyPos, occupiedPositions, exclusions,
+                                doorReq, bodyReq, occReq, wallMargin, out float minDoorDist))
+                        {
+                            continue;
+                        }
+
+                        float dx = p.x - candidateDesired.x;
+                        float dz = p.z - candidateDesired.z;
+                        float distSq = dx * dx + dz * dz;
+                        if (!found || distSq < bestDistSq - 0.0001f ||
+                            (Mathf.Abs(distSq - bestDistSq) <= 0.0001f && minDoorDist > bestDoorDist))
+                        {
+                            found = true;
+                            best = p;
+                            bestDistSq = distSq;
+                            bestDoorDist = minDoorDist;
+                        }
+                    }
+                }
+
+                if (found) return best;
+            }
+
+            Vector3 clamped = new Vector3(
+                Mathf.Clamp(candidateDesired.x, minX, maxX),
+                y,
+                Mathf.Clamp(candidateDesired.z, minZ, maxZ));
+            return PushClearOfDoorwaysXZ(clamped, doorways, Mathf.Max(2.20f, minDoorClearance));
+        }
+
+        private static bool IsSafeCrimeSceneCandidate(
+            Vector3 pos,
+            RoomDefinition room,
+            List<Vector3> doorways,
+            Vector3 bodyPos,
+            List<Vector3> occupiedPositions,
+            List<Bounds> exclusions,
+            float minDoorClearance,
+            float minBodyClearance,
+            float minOccupiedClearance,
+            float wallMargin,
+            out float closestDoorDist)
+        {
+            closestDoorDist = float.MaxValue;
+
+            if (room != null)
+            {
+                if (pos.x < room.Bounds.min.x + wallMargin || pos.x > room.Bounds.max.x - wallMargin ||
+                    pos.z < room.Bounds.min.z + wallMargin || pos.z > room.Bounds.max.z - wallMargin)
+                {
+                    return false;
+                }
+            }
+
+            if (doorways != null)
+            {
+                for (int i = 0; i < doorways.Count; i++)
+                {
+                    float d = HorizontalDistance(pos, doorways[i]);
+                    if (d < closestDoorDist) closestDoorDist = d;
+                    if (d < minDoorClearance) return false;
+                }
+            }
+
+            if (HorizontalDistance(pos, bodyPos) < minBodyClearance) return false;
+
+            if (occupiedPositions != null)
+            {
+                for (int i = 0; i < occupiedPositions.Count; i++)
+                {
+                    if (HorizontalDistance(pos, occupiedPositions[i]) < minOccupiedClearance) return false;
+                }
+            }
+
+            if (exclusions != null)
+            {
+                for (int i = 0; i < exclusions.Count; i++)
+                {
+                    var b = exclusions[i];
+                    if (pos.x >= b.min.x && pos.x <= b.max.x && pos.z >= b.min.z && pos.z <= b.max.z)
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        }
+
+        private static Vector3 PushClearOfDoorwaysXZ(Vector3 pos, List<Vector3> doorways, float clearance)
+        {
+            if (doorways == null) return pos;
+            for (int i = 0; i < doorways.Count; i++)
+            {
+                Vector3 delta = new Vector3(pos.x - doorways[i].x, 0f, pos.z - doorways[i].z);
+                float dist = delta.magnitude;
+                if (dist < clearance)
+                {
+                    Vector3 dir = dist > 0.001f ? (delta / dist) : Vector3.forward;
+                    pos.x = doorways[i].x + dir.x * clearance;
+                    pos.z = doorways[i].z + dir.z * clearance;
+                }
+            }
+            return pos;
+        }
+
+        private static float HorizontalDistance(Vector3 a, Vector3 b)
+        {
+            float dx = a.x - b.x;
+            float dz = a.z - b.z;
+            return Mathf.Sqrt(dx * dx + dz * dz);
+        }
+
+        private static Vector3 FaceHorizontalTarget(Vector3 from, Vector3 target)
+        {
+            Vector3 dir = new Vector3(target.x - from.x, 0f, target.z - from.z);
+            if (dir.sqrMagnitude < 0.001f) return Vector3.zero;
+            return new Vector3(0f, Quaternion.LookRotation(dir.normalized, Vector3.up).eulerAngles.y, 0f);
+        }
+
+        public static Dictionary<string, NPCRoutinePlan> GenerateRoutines(List<NPCProfile> roster, SeededRandom rng, MysteryGroundTruth groundTruth = null, List<RoomDefinition> rooms = null)
         {
             var plans = new Dictionary<string, NPCRoutinePlan>();
+            List<RoomDefinition> resolvedRooms = rooms;
+            if (resolvedRooms == null && groundTruth != null)
+            {
+                resolvedRooms = HotelLayoutTemplate.CreateMeridianHouseLayout();
+            }
 
             foreach (var npc in roster)
             {
@@ -267,14 +593,27 @@ namespace TomorrowsCrime.Procedural.NPCs
                         {
                             Vector3 bp = groundTruth != null ? groundTruth.CrimeSceneBodyPosition : npc.BaselinePosition;
                             string sr = groundTruth != null && !string.IsNullOrEmpty(groundTruth.CrimeSceneRoomId) ? groundTruth.CrimeSceneRoomId : npc.AssignedRoomId;
-                            Vector3 p1 = npc.BaselinePosition;
-                            Vector3 p2 = bp + (npc.NpcId.Contains("vance") ? new Vector3(-1.1f, 0f, -1.0f) : npc.NpcId.Contains("miller") ? new Vector3(1.1f, 0f, 0.9f) : new Vector3(0.9f, 0f, -1.2f));
-                            Vector3 p3 = bp + (npc.NpcId.Contains("vance") ? new Vector3(0.2f, 0f, -1.4f) : npc.NpcId.Contains("miller") ? new Vector3(-0.9f, 0f, 1.1f) : new Vector3(-1.3f, 0f, 0.1f));
+                            RoomDefinition sceneRoom = resolvedRooms?.Find(r => r.RoomId == sr);
+                            List<Vector3> doorways = CollectRoomDoorways(sr, resolvedRooms);
+
+                            Vector3 p1 = ResolveSafeCrimeScenePosition(npc.BaselinePosition, sceneRoom, doorways, bp, null);
+                            Vector3 rawP2 = bp + (npc.NpcId.Contains("vance") ? new Vector3(-1.35f, 0f, 0.90f) : npc.NpcId.Contains("miller") ? new Vector3(1.15f, 0f, 1.05f) : new Vector3(-1.15f, 0f, -0.55f));
+                            Vector3 rawP3 = bp + (npc.NpcId.Contains("vance") ? new Vector3(-0.35f, 0f, 1.45f) : npc.NpcId.Contains("miller") ? new Vector3(-1.05f, 0f, 1.25f) : new Vector3(-1.45f, 0f, 0.35f));
+
+                            Vector3 p2 = ResolveSafeCrimeScenePosition(rawP2, sceneRoom, doorways, bp, null);
+                            Vector3 p3 = ResolveSafeCrimeScenePosition(rawP3, sceneRoom, doorways, bp, null);
 
                             plan.AddActivity("SecurePerimeter", sr, p1, 0f, 300f, null, "Inspecting forensic markers around the victim's body.");
                             plan.AddActivity("LogEvidence", sr, p2, 300f, 600f, null, "Recording crime scene measurements and photographing traces.");
-                            plan.AddActivity("CheckEntry", sr, p3, 600f, 900f, null, "Examining doorway lock and entry corridor for signs of forced access.");
+                            plan.AddActivity("CheckEntry", sr, p3, 600f, 900f, null, "Examining evidence perimeter and securing the crime scene.");
                             plan.AddActivity("SecurePerimeter", sr, p1, 900f, 1200f, null, "Maintaining crime scene perimeter and briefing the detective.");
+                        }
+                        break;
+
+                    case NPCRole.DetectiveAssistant:
+                        {
+                            string sr = groundTruth != null && !string.IsNullOrEmpty(groundTruth.CrimeSceneRoomId) ? groundTruth.CrimeSceneRoomId : npc.AssignedRoomId;
+                            plan.AddActivity("AssistChief", sr, npc.BaselinePosition, 0f, 1200f, null, "Taking case notes beside the crime scene and ready to assist the Chief Detective.");
                         }
                         break;
                 }
