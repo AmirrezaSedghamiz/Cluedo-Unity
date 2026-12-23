@@ -118,37 +118,50 @@ namespace TomorrowsCrime.PhysicsEngine
             }
         }
 
-        private void PlayImpactAudio(float speed)
+        private static readonly System.Collections.Generic.Dictionary<PhysicsMaterialType, AudioClip> _impactClipCache = new();
+
+        private static AudioClip GetOrCreateImpactClip(PhysicsMaterialType matType)
         {
-            if (_audioSource == null) return;
+            if (_impactClipCache.TryGetValue(matType, out var cached) && cached != null)
+            {
+                return cached;
+            }
 
-            // Generate procedural physical impact click/clang
-            float volume = Mathf.Clamp01(speed / 6.0f) * 0.75f;
-            float pitch = Mathf.Clamp(1.0f + (speed * 0.05f) - (_rigidbody.mass * 0.1f), 0.6f, 1.8f);
-
-            _audioSource.pitch = pitch;
-            _audioSource.volume = volume;
-
-            // Procedural audio clip synthesis for physical impact
-            int sampleRate = 44100;
+            const int sampleRate = 44100;
             int length = (int)(sampleRate * 0.12f);
-            var clip = AudioClip.Create("Impact_Sound", length, 1, sampleRate, false);
+            var clip = AudioClip.Create($"Impact_Sound_{matType}", length, 1, sampleRate, false);
             float[] samples = new float[length];
 
-            float freq = materialType == PhysicsMaterialType.Metal ? 820f :
-                         materialType == PhysicsMaterialType.Wood ? 240f :
-                         materialType == PhysicsMaterialType.Glass ? 1200f : 400f;
+            float freq = matType == PhysicsMaterialType.Metal ? 820f :
+                         matType == PhysicsMaterialType.Wood ? 240f :
+                         matType == PhysicsMaterialType.Glass ? 1200f : 400f;
+            float decayRate = matType == PhysicsMaterialType.Metal ? 35f : 60f;
 
             for (int i = 0; i < length; i++)
             {
                 float t = (float)i / sampleRate;
-                float decay = Mathf.Exp(-t * (materialType == PhysicsMaterialType.Metal ? 35f : 60f));
+                float decay = Mathf.Exp(-t * decayRate);
                 float wave = Mathf.Sin(2f * Mathf.PI * freq * t) * decay;
-                samples[i] = wave * (materialType == PhysicsMaterialType.Wood ? (wave + Random.Range(-0.1f, 0.1f)) : wave);
+                samples[i] = wave * (matType == PhysicsMaterialType.Wood ? (wave + Random.Range(-0.1f, 0.1f)) : wave);
             }
 
             clip.SetData(samples, 0);
-            _audioSource.PlayOneShot(clip);
+            _impactClipCache[matType] = clip;
+            return clip;
+        }
+
+        private void PlayImpactAudio(float speed)
+        {
+            if (_audioSource == null) return;
+
+            // Generate/reuse cached procedural physical impact click/clang (avoids per-collision AudioClip leak)
+            float mass = _rigidbody != null ? _rigidbody.mass : 1.0f;
+            float volume = Mathf.Clamp01(speed / 6.0f) * 0.75f;
+            float pitch = Mathf.Clamp(1.0f + (speed * 0.05f) - (mass * 0.1f), 0.6f, 1.8f);
+
+            _audioSource.pitch = pitch;
+            _audioSource.volume = volume;
+            _audioSource.PlayOneShot(GetOrCreateImpactClip(materialType));
         }
     }
 }

@@ -15,12 +15,14 @@ namespace TomorrowsCrime.Settings
         public static GameSettingsManager Instance => _instance ??= new GameSettingsManager();
 
         private const string PrefMasterVolume = "TC_Settings_MasterVolume";
+        private const string PrefVoiceVolume = "TC_Settings_VoiceVolume";
         private const string PrefMouseSensitivity = "TC_Settings_MouseSensitivity";
         private const string PrefGraphicsQuality = "TC_Settings_GraphicsQuality";
         private const string PrefFullscreen = "TC_Settings_Fullscreen";
         private const string PrefHudScale = "TC_Settings_HudScale";
 
         public float MasterVolume { get; private set; } = 1.0f;
+        public float VoiceVolume { get; private set; } = 0.96f;
         public float MouseSensitivity { get; private set; } = 1.5f;
         public int GraphicsQuality { get; private set; } = 2; // Medium/High
         public bool IsFullscreen { get; private set; } = true;
@@ -36,6 +38,7 @@ namespace TomorrowsCrime.Settings
         public void LoadSettings()
         {
             MasterVolume = PlayerPrefs.GetFloat(PrefMasterVolume, 0.85f);
+            VoiceVolume = PlayerPrefs.GetFloat(PrefVoiceVolume, 0.96f);
             MouseSensitivity = PlayerPrefs.GetFloat(PrefMouseSensitivity, 1.5f);
             GraphicsQuality = PlayerPrefs.GetInt(PrefGraphicsQuality, QualitySettings.GetQualityLevel());
             IsFullscreen = PlayerPrefs.GetInt(PrefFullscreen, Screen.fullScreen ? 1 : 0) == 1;
@@ -46,6 +49,7 @@ namespace TomorrowsCrime.Settings
         public void SaveSettings()
         {
             PlayerPrefs.SetFloat(PrefMasterVolume, MasterVolume);
+            PlayerPrefs.SetFloat(PrefVoiceVolume, VoiceVolume);
             PlayerPrefs.SetFloat(PrefMouseSensitivity, MouseSensitivity);
             PlayerPrefs.SetInt(PrefGraphicsQuality, GraphicsQuality);
             PlayerPrefs.SetInt(PrefFullscreen, IsFullscreen ? 1 : 0);
@@ -59,6 +63,12 @@ namespace TomorrowsCrime.Settings
         {
             MasterVolume = Mathf.Clamp01(volume);
             AudioListener.volume = MasterVolume;
+        }
+
+        public void SetVoiceVolume(float volume)
+        {
+            VoiceVolume = Mathf.Clamp01(volume);
+            TomorrowsCrime.Audio.NPCTextToSpeechService.VoiceVolume = VoiceVolume;
         }
 
         public void SetMouseSensitivity(float sensitivity)
@@ -85,7 +95,12 @@ namespace TomorrowsCrime.Settings
 
         private void ApplySettings()
         {
+            if (!Application.isBatchMode)
+            {
+                Application.targetFrameRate = 60;
+            }
             AudioListener.volume = MasterVolume;
+            TomorrowsCrime.Audio.NPCTextToSpeechService.VoiceVolume = VoiceVolume;
             if (GraphicsQuality < QualitySettings.names.Length)
             {
                 QualitySettings.SetQualityLevel(GraphicsQuality, true);

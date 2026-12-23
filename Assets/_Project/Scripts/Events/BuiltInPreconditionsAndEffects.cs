@@ -150,14 +150,29 @@ namespace TomorrowsCrime.Events
 
             worldState.SetState(_doorId, _newLockState);
 
-            // If an actual scene InteractableDoor exists, update its visual hinge
-            var sceneDoor = UnityEngine.Object.FindAnyObjectByType<InteractableDoor>();
-            if (sceneDoor != null && sceneDoor.DoorId == _doorId)
+            // If an actual scene InteractableDoor exists, update its visual hinge and obstacle
+            var sceneDoors = UnityEngine.Object.FindObjectsByType<InteractableDoor>();
+            foreach (var sceneDoor in sceneDoors)
             {
+                if (sceneDoor == null || sceneDoor.DoorId != _doorId) continue;
+
                 if (_newLockState == DoorLockState.Unlocked && _newOpenState == DoorOpenState.Open)
                 {
                     sceneDoor.UnlockAndOpen();
                 }
+                else if (_newLockState == DoorLockState.Locked && _newOpenState == DoorOpenState.Closed)
+                {
+                    sceneDoor.LockAndClose();
+                }
+                else
+                {
+                    sceneDoor.LockStateProp = _newLockState;
+                    if (sceneDoor.OpenStateProp != _newOpenState)
+                    {
+                        sceneDoor.ToggleOpen();
+                    }
+                }
+                break;
             }
 
             failureReason = null;

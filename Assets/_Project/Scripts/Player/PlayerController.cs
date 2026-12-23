@@ -68,14 +68,34 @@ namespace TomorrowsCrime.Player
         private Vector3 _lastPosition;
         private float _lastMouseX = 0f;
         private float _lastMouseY = 0f;
+        private Camera _playerCamera;
+        private float _baseFov = 60f;
+        private Vector3 _cameraPunchEuler;
+        private Vector3 _cameraPunchVelocity;
+
+        // Seated & Detective Tool State
+        private bool _isSeated;
+        private Vector3 _seatTargetPos;
+        private Vector3 _standReturnPos;
+        private string _seatedSurfaceName;
+        private bool _isFlashlightOn;
+        private bool _isMagnifying;
+
+        private static float ExpDamp(float rate) => 1f - Mathf.Exp(-rate * Time.deltaTime);
 
         // Current Room Detection
         public string CurrentRoomName { get; private set; } = "Meridian House • Grand Lobby";
 
         public bool IsCrouching => _isCrouching;
+        public bool IsSeated => _isSeated;
+        public string SeatedSurfaceName => _seatedSurfaceName;
+        public bool IsFlashlightOn => _isFlashlightOn;
+        public bool IsMagnifying => _isMagnifying;
+        public bool IsCheckingWatch => _viewmodelAnimator != null && _viewmodelAnimator.IsCheckingWatch;
         public bool IsGrounded => _characterController != null && _characterController.isGrounded;
         public Vector3 Velocity => _characterController != null ? _characterController.velocity : Vector3.zero;
         public bool IsRidingElevator { get; set; }
+        public PlayerViewmodelAnimator ViewmodelAnimator => _viewmodelAnimator;
 
         private void Awake()
         {
@@ -97,6 +117,11 @@ namespace TomorrowsCrime.Player
                 var cam = GetComponentInChildren<Camera>();
                 if (cam != null) cameraTransform = cam.transform;
             }
+            if (cameraTransform != null)
+            {
+                _playerCamera = cameraTransform.GetComponent<Camera>();
+                if (_playerCamera != null) _baseFov = _playerCamera.fieldOfView;
+            }
 
             // Ensure PlayerViewmodelAnimator is attached for animated hands
             _viewmodelAnimator = GetComponent<PlayerViewmodelAnimator>();
@@ -108,8 +133,19 @@ namespace TomorrowsCrime.Player
 
         private void Start()
         {
-            Cursor.lockState = CursorLockMode.Locked;
-            Cursor.visible = false;
+            bool inMenuOrModal = IsInputBlocked ||
+                                 (TomorrowsCrime.UI.Core.UIManager.Instance != null && TomorrowsCrime.UI.Core.UIManager.Instance.IsModalOpen);
+            if (inMenuOrModal)
+            {
+                IsInputBlocked = true;
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+            }
+            else
+            {
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+            }
 
             if (SimulationManager.Instance != null)
             {
@@ -163,14 +199,129 @@ namespace TomorrowsCrime.Player
                 _characterController.enabled = true;
             }
 
-            if (IsInputBlocked) return;
+            if (IsInputBlocked)
+            {
+                if (_isMagnifying)
+                {
+                    _isMagnifying = false;
+                    _viewmodelAnimator?.SetMagnifying(false);
+                }
+                return;
+            }
 
+            HandleDetectiveTools();
             HandleMouseLook();
-            HandleCrouch();
-            HandleMovement();
-            HandleHeadBob();
+            if (_isSeated)
+            {
+                HandleSeatedState();
+            }
+            else
+            {
+                HandleCrouch();
+                HandleMovement();
+                HandleHeadBob();
+            }
+            _lastPosition = transform.position;
             UpdateRoomDetection();
             HandleCursorToggle();
+        }
+
+        public void TriggerCameraNudge(Vector3 punchEuler)
+        {
+            _cameraPunchEuler += punchEuler;
+        }
+
+        public void SitOn(Vector3 seatWorldPos, Quaternion seatRotation, Vector3 standReturnWorldPos, string surfaceName)
+        {
+            if (_isSeated) return;
+            _isSeated = true;
+            _isCrouching = false;
+            _seatTargetPos = seatWorldPos;
+            _standReturnPos = standReturnWorldPos;
+            _seatedSurfaceName = surfaceName;
+            _currentPlanarVelocity = Vector3.zero;
+            _verticalVelocity = 0f;
+
+            // Face cleanly outward from the chair/sofa
+            Vector3 fwd = seatRotation * Vector3.forward;
+            fwd.y = 0f;
+            if (fwd.sqrMagnitude > 0.01f)
+            {
+                transform.rotation = Quaternion.LookRotation(fwd.normalized, Vector3.up);
+            }
+
+            if (_characterController != null) _characterController.enabled = false;
+            AudioManager.Instance?.PlayFootstep(false, FootstepSurface.Carpet);
+            TriggerCameraNudge(new Vector3(2.2f, 0f, 0f));
+        }
+
+        public void StandUp()
+        {
+            if (!_isSeated) return;
+            _isSeated = false;
+            _seatedSurfaceName = null;
+            transform.position = _standReturnPos;
+            if (_characterController != null) _characterController.enabled = true;
+            AudioManager.Instance?.PlayFootstep(false, DetectFloorSurface());
+            TriggerCameraNudge(new Vector3(-1.8f, 0f, 0f));
+        }
+
+        private void HandleSeatedState()
+        {
+            transform.position = Vector3.Lerp(transform.position, _seatTargetPos, ExpDamp(9f));
+            _currentEyeHeight = Mathf.Lerp(_currentEyeHeight, 0.88f, ExpDamp(9f));
+            if (cameraTransform != null)
+            {
+                float breath = Mathf.Sin(Time.time * 1.6f) * 0.008f;
+                cameraTransform.localPosition = Vector3.Lerp(cameraTransform.localPosition, new Vector3(0f, _currentEyeHeight + breath, 0f), ExpDamp(8f));
+            }
+            if (_playerCamera != null)
+            {
+                float targetFov = _isMagnifying ? 38.0f : _baseFov;
+                _playerCamera.fieldOfView = Mathf.Lerp(_playerCamera.fieldOfView, targetFov, ExpDamp(8f));
+            }
+            _viewmodelAnimator?.UpdateViewmodel(true, false, false, false, _lastMouseX, _lastMouseY);
+
+            if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.C) || Input.GetKeyDown(KeyCode.LeftControl)
+                || Input.GetKeyDown(KeyCode.E) || Mathf.Abs(Input.GetAxisRaw("Vertical")) > 0.5f)
+            {
+                StandUp();
+            }
+        }
+
+        private void HandleDetectiveTools()
+        {
+            // [F] Toggle Vintage Brass Detective Flashlight
+            if (Input.GetKeyDown(KeyCode.F))
+            {
+                _isFlashlightOn = !_isFlashlightOn;
+                _viewmodelAnimator?.SetFlashlight(_isFlashlightOn);
+                AudioManager.Instance?.PlayFlashlightClick();
+            }
+
+            // [T] Check Art Deco Brass Pocket Watch
+            if (Input.GetKeyDown(KeyCode.T))
+            {
+                _viewmodelAnimator?.TriggerPocketWatchCheck(3.6f);
+                AudioManager.Instance?.PlayPocketWatchOpen();
+                if (SimulationManager.Instance != null && SimulationManager.Instance.Clock != null)
+                {
+                    float rem = SimulationManager.Instance.Clock.RemainingSeconds;
+                    int mins = (int)(rem / 60f);
+                    int secs = (int)(rem % 60f);
+                    UIManager.Instance?.ShowToast("POCKET WATCH", $"Time remaining before suspects disperse: {mins:D2}:{secs:D2}.", TomorrowsCrime.UI.Styling.UITheme.BrassHighlight);
+                }
+            }
+
+            // [RMB Hold] Detective Magnifying Glass Focus (when not carrying a physics prop)
+            var grabber = GetComponent<TomorrowsCrime.PhysicsEngine.PlayerPhysicsGrabber>();
+            bool holdingProp = grabber != null && grabber.IsHoldingProp;
+            bool wantMag = !holdingProp && Input.GetMouseButton(1);
+            if (wantMag != _isMagnifying)
+            {
+                _isMagnifying = wantMag;
+                _viewmodelAnimator?.SetMagnifying(_isMagnifying);
+            }
         }
 
         private void HandleMouseLook()
@@ -178,6 +329,7 @@ namespace TomorrowsCrime.Player
             float activeSensitivity = GameSettingsManager.Instance != null
                 ? GameSettingsManager.Instance.MouseSensitivity
                 : mouseSensitivity;
+            if (_isMagnifying) activeSensitivity *= 0.58f;
 
             float mouseX = Input.GetAxisRaw("Mouse X") * activeSensitivity;
             float mouseY = Input.GetAxisRaw("Mouse Y") * activeSensitivity;
@@ -189,14 +341,15 @@ namespace TomorrowsCrime.Player
             _cameraPitch -= mouseY;
             _cameraPitch = Mathf.Clamp(_cameraPitch, minPitch, maxPitch);
 
-            // Dynamic camera roll into strafing motion
-            float horizontalInput = Input.GetAxisRaw("Horizontal");
+            // Dynamic camera roll into strafing motion + damped physical interaction recoil
+            float horizontalInput = _isSeated ? 0f : Input.GetAxisRaw("Horizontal");
             float targetRoll = -horizontalInput * strafeCameraTilt;
-            _cameraRoll = Mathf.Lerp(_cameraRoll, targetRoll, Time.deltaTime * 6f);
+            _cameraRoll = Mathf.Lerp(_cameraRoll, targetRoll, ExpDamp(7f));
+            _cameraPunchEuler = Vector3.SmoothDamp(_cameraPunchEuler, Vector3.zero, ref _cameraPunchVelocity, 0.14f);
 
             if (cameraTransform != null)
             {
-                cameraTransform.localRotation = Quaternion.Euler(_cameraPitch, 0f, _cameraRoll);
+                cameraTransform.localRotation = Quaternion.Euler(_cameraPitch + _cameraPunchEuler.x, _cameraPunchEuler.y, _cameraRoll + _cameraPunchEuler.z);
             }
         }
 
@@ -210,9 +363,10 @@ namespace TomorrowsCrime.Player
             float targetHeight = _isCrouching ? crouchingHeight : standingHeight;
             float targetEyeHeight = _isCrouching ? crouchingEyeHeight : standingEyeHeight;
 
-            _characterController.height = Mathf.Lerp(_characterController.height, targetHeight, Time.deltaTime * crouchTransitionSpeed);
+            float t = ExpDamp(crouchTransitionSpeed);
+            _characterController.height = Mathf.Lerp(_characterController.height, targetHeight, t);
             _characterController.center = new Vector3(0f, _characterController.height * 0.5f, 0f);
-            _currentEyeHeight = Mathf.Lerp(_currentEyeHeight, targetEyeHeight, Time.deltaTime * crouchTransitionSpeed);
+            _currentEyeHeight = Mathf.Lerp(_currentEyeHeight, targetEyeHeight, t);
         }
 
         private void HandleMovement()
@@ -225,8 +379,7 @@ namespace TomorrowsCrime.Player
                 if (_verticalVelocity < -2.0f)
                 {
                     _viewmodelAnimator?.TriggerLandingImpact(_verticalVelocity);
-                    bool isCarpet = CheckIsOnCarpet();
-                    AudioManager.Instance?.PlayFootstep(false, isCarpet);
+                    AudioManager.Instance?.PlayFootstep(false, DetectFloorSurface());
                 }
             }
             _wasGroundedLastFrame = isGrounded;
@@ -242,11 +395,19 @@ namespace TomorrowsCrime.Player
 
             Vector3 targetPlanarVelocity = inputDirection * targetSpeed;
 
-            // Smooth Kinematic Momentum (Acceleration & Deceleration Inertia)
+            // Smooth Kinematic Momentum (frame-rate independent exponential inertia)
             float accelRate = inputDirection.sqrMagnitude > 0.001f ? acceleration : brakingDeceleration;
             if (!isGrounded) accelRate *= airControl;
 
-            _currentPlanarVelocity = Vector3.Lerp(_currentPlanarVelocity, targetPlanarVelocity, Time.deltaTime * accelRate);
+            _currentPlanarVelocity = Vector3.Lerp(_currentPlanarVelocity, targetPlanarVelocity, ExpDamp(accelRate));
+
+            // Unified smooth FOV controller (Magnifying Glass Zoom <-> Normal <-> Sprint)
+            if (_playerCamera != null)
+            {
+                bool activeSprint = isSprinting && inputDirection.sqrMagnitude > 0.05f && isGrounded && !_isMagnifying;
+                float targetFov = _isMagnifying ? 38.0f : (activeSprint ? _baseFov + 5.0f : _baseFov);
+                _playerCamera.fieldOfView = Mathf.Lerp(_playerCamera.fieldOfView, targetFov, ExpDamp(_isMagnifying ? 9.5f : 6.5f));
+            }
 
             // Vertical Jump Physics & Gravity
             if (IsRidingElevator)
@@ -260,8 +421,7 @@ namespace TomorrowsCrime.Player
                 if (Input.GetKeyDown(KeyCode.Space) && !_isCrouching)
                 {
                     _verticalVelocity = jumpForce;
-                    bool isCarpet = CheckIsOnCarpet();
-                    AudioManager.Instance?.PlayFootstep(true, isCarpet);
+                    AudioManager.Instance?.PlayFootstep(true, DetectFloorSurface());
                 }
             }
             else
@@ -279,7 +439,7 @@ namespace TomorrowsCrime.Player
             horizontalMove.y = 0f;
             float distMoved = horizontalMove.magnitude;
 
-            if (isGrounded && distMoved > 0.001f)
+            if (isGrounded && !IsRidingElevator && distMoved > 0.001f)
             {
                 _footstepDistanceCounter += distMoved;
                 float stepThreshold = _isCrouching ? 2.1f : (isSprinting ? 1.35f : 1.75f);
@@ -287,8 +447,7 @@ namespace TomorrowsCrime.Player
                 if (_footstepDistanceCounter >= stepThreshold)
                 {
                     _footstepDistanceCounter = 0f;
-                    bool isCarpet = CheckIsOnCarpet();
-                    AudioManager.Instance?.PlayFootstep(isSprinting, isCarpet);
+                    AudioManager.Instance?.PlayFootstep(isSprinting, DetectFloorSurface());
                 }
             }
 
@@ -298,21 +457,27 @@ namespace TomorrowsCrime.Player
             {
                 _viewmodelAnimator.UpdateViewmodel(isGrounded, hasMoveInput, isSprinting, _isCrouching, _lastMouseX, _lastMouseY);
             }
-
-            _lastPosition = transform.position;
         }
 
-        private bool CheckIsOnCarpet()
+        private FootstepSurface DetectFloorSurface()
         {
-            if (Physics.Raycast(transform.position + Vector3.up * 0.5f, Vector3.down, out RaycastHit hit, 1.2f))
+            if (Physics.Raycast(transform.position + Vector3.up * 0.5f, Vector3.down, out RaycastHit hit, 1.35f))
             {
                 string hitName = hit.collider.gameObject.name.ToLower();
-                if (hitName.Contains("carpet") || hitName.Contains("runner") || hitName.Contains("rug"))
-                {
-                    return true;
-                }
+                var rend = hit.collider.GetComponent<Renderer>();
+                string matName = (rend != null && rend.sharedMaterial != null) ? rend.sharedMaterial.name.ToLower() : "";
+
+                if (hitName.Contains("carpet") || hitName.Contains("runner") || hitName.Contains("rug")
+                    || matName.Contains("carpet") || matName.Contains("velvet") || matName.Contains("wool"))
+                    return FootstepSurface.Carpet;
+
+                if (matName.Contains("marble") || matName.Contains("checker") || hitName.Contains("lobby"))
+                    return FootstepSurface.Marble;
+
+                if (matName.Contains("slate") || matName.Contains("stone") || hitName.Contains("kitchen") || hitName.Contains("tile"))
+                    return FootstepSurface.Slate;
             }
-            return false;
+            return FootstepSurface.Wood;
         }
 
         private void HandleHeadBob()
@@ -337,7 +502,7 @@ namespace TomorrowsCrime.Player
             else
             {
                 _bobTimer = 0f;
-                cameraTransform.localPosition = Vector3.Lerp(cameraTransform.localPosition, new Vector3(0f, _currentEyeHeight, 0f), Time.deltaTime * 6f);
+                cameraTransform.localPosition = Vector3.Lerp(cameraTransform.localPosition, new Vector3(0f, _currentEyeHeight, 0f), ExpDamp(7f));
             }
         }
 
@@ -446,6 +611,10 @@ namespace TomorrowsCrime.Player
 
         public void OnLoopReset()
         {
+            _isSeated = false;
+            _seatedSurfaceName = null;
+            _isMagnifying = false;
+            _viewmodelAnimator?.SetMagnifying(false);
             _characterController.enabled = false;
             transform.position = _spawnPosition.y < 0.1f ? new Vector3(_spawnPosition.x, 0.15f, _spawnPosition.z) : _spawnPosition;
             transform.rotation = _spawnRotation;

@@ -6,7 +6,7 @@ namespace TomorrowsCrime.Simulation
 {
     /// <summary>
     /// Frame-rate independent simulation controller.
-    /// Drives the 5-minute SimulationClockModel and coordinates loop turnover
+    /// Drives the 20-minute SimulationClockModel and coordinates loop turnover
     /// events with all registered ILoopResetReceiver instances.
     /// </summary>
     [DefaultExecutionOrder(-100)]
@@ -84,13 +84,38 @@ namespace TomorrowsCrime.Simulation
 
         public void ForceResetLoop()
         {
-            Debug.Log("[SimulationManager] Timer reset to beginning.");
-            Clock?.ResetToBeginning();
+            Debug.Log("[SimulationManager] Loop reset triggered — notifying reset receivers.");
+            Clock?.TriggerLoopTurnover();
+            NotifyResetReceivers();
         }
 
         public void ResetSimulation()
         {
             Clock?.ResetToBeginning();
+        }
+
+        /// <summary>
+        /// Resets the clock back to 00:00 and restores all registered ILoopResetReceiver
+        /// objects (doors, keys, NPCs, world state) to their baseline states while preserving
+        /// persistent investigation knowledge.
+        /// </summary>
+        public void ResetLoopAndReceivers()
+        {
+            Debug.Log("[SimulationManager] Restarting round and resetting all registered receivers.");
+            Clock?.ResetToBeginning();
+            NotifyResetReceivers();
+        }
+
+        private void NotifyResetReceivers()
+        {
+            // Snapshot to avoid InvalidOperationException if a receiver registers/unregisters during reset
+            var receiversSnapshot = new List<ILoopResetReceiver>(_resetReceivers);
+            foreach (var receiver in receiversSnapshot)
+            {
+                if (receiver == null) continue;
+                if (receiver is UnityEngine.Object unityObj && unityObj == null) continue;
+                receiver.OnLoopReset();
+            }
         }
 
         private void HandleTimeExpired()

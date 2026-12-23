@@ -22,9 +22,11 @@ namespace TomorrowsCrime.PhysicsEngine
         [SerializeField] private float throwTorque = 4.0f;
 
         private PhysicsProp _heldProp;
+        private PhysicsProp _hoveredProp;
         private PlayerController _playerController;
 
         public PhysicsProp HeldProp => _heldProp;
+        public PhysicsProp HoveredGrabbableProp => _hoveredProp;
         public bool IsHoldingProp => _heldProp != null;
 
         private void Awake()
@@ -38,20 +40,52 @@ namespace TomorrowsCrime.PhysicsEngine
 
         private void Update()
         {
-            if (_playerController != null && _playerController.IsInputBlocked)
+            if (_playerController != null && (_playerController.IsInputBlocked || _playerController.IsSeated))
             {
                 if (_heldProp != null) ReleaseHeldProp();
+                _hoveredProp = null;
                 return;
             }
 
             if (_heldProp != null)
             {
+                _hoveredProp = null;
+                HandleDistanceScroll();
                 HandleHeldPropPhysics();
                 HandleThrowInput();
             }
-            else if (Input.GetKeyDown(KeyCode.G))
+            else
             {
-                TryGrabInFront();
+                UpdateHoveredProp();
+                if (Input.GetKeyDown(KeyCode.G))
+                {
+                    if (_hoveredProp != null) GrabProp(_hoveredProp);
+                    else TryGrabInFront();
+                }
+            }
+        }
+
+        private void UpdateHoveredProp()
+        {
+            _hoveredProp = null;
+            if (playerCamera == null) return;
+            Ray ray = new Ray(playerCamera.transform.position, playerCamera.transform.forward);
+            if (UnityEngine.Physics.Raycast(ray, out RaycastHit hit, grabRange, ~0, QueryTriggerInteraction.Ignore))
+            {
+                var prop = hit.collider.GetComponentInParent<PhysicsProp>();
+                if (prop != null && !prop.IsHeld)
+                {
+                    _hoveredProp = prop;
+                }
+            }
+        }
+
+        private void HandleDistanceScroll()
+        {
+            float scroll = Input.mouseScrollDelta.y;
+            if (Mathf.Abs(scroll) > 0.01f)
+            {
+                holdDistance = Mathf.Clamp(holdDistance + scroll * 0.14f, 0.85f, 2.35f);
             }
         }
 
@@ -75,6 +109,9 @@ namespace TomorrowsCrime.PhysicsEngine
 
             _heldProp = prop;
             _heldProp.SetHeld(true);
+            _playerController?.ViewmodelAnimator?.SetHoldingProp(true);
+            _playerController?.ViewmodelAnimator?.TriggerPickupSwipe();
+            TomorrowsCrime.Audio.AudioManager.Instance?.PlayPaperRustle();
         }
 
         public void ReleaseHeldProp()
@@ -83,6 +120,7 @@ namespace TomorrowsCrime.PhysicsEngine
 
             _heldProp.SetHeld(false);
             _heldProp = null;
+            _playerController?.ViewmodelAnimator?.SetHoldingProp(false);
         }
 
         private void HandleHeldPropPhysics()
@@ -146,6 +184,9 @@ namespace TomorrowsCrime.PhysicsEngine
 
             prop.Rigidbody.AddForce(throwDirection * force, ForceMode.Impulse);
             prop.Rigidbody.AddTorque(Random.insideUnitSphere * throwTorque, ForceMode.Impulse);
+            _playerController?.ViewmodelAnimator?.TriggerThrowAction();
+            _playerController?.TriggerCameraNudge(new Vector3(-2.4f, 0f, 0f));
+            TomorrowsCrime.Audio.AudioManager.Instance?.PlayPaperRustle();
         }
     }
 }

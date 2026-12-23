@@ -81,7 +81,7 @@ namespace TomorrowsCrime.Procedural.Core
             );
 
             // Step 5: Generate NPC Routines
-            result.Routines = NPCPopulationGenerator.GenerateRoutines(result.Roster, seed.NPCStream, result.GroundTruth);
+            result.Routines = NPCPopulationGenerator.GenerateRoutines(result.Roster, seed.NPCStream, result.GroundTruth, result.Rooms);
 
             return result;
         }

@@ -12,7 +12,7 @@ namespace TomorrowsCrime.Procedural.Mystery
     /// </summary>
     public static class ScenarioEventBridge
     {
-        public static List<EventDefinition> CompileScenarioEvents(MysteryGroundTruth truth)
+        public static List<EventDefinition> CompileScenarioEvents(MysteryGroundTruth truth, string resolvedDoorId = null)
         {
             var eventDefs = new List<EventDefinition>();
             if (truth == null || truth.CrimeTimeline == null) return eventDefs;
@@ -44,9 +44,11 @@ namespace TomorrowsCrime.Procedural.Mystery
                     evtAsset.AddPrerequisite("evt_crime_acquire_means");
 
                     // Effect: Door unlocks and opens
-                    string doorId = truth.RequiredAccessKeyId != null
-                        ? truth.RequiredAccessKeyId.Replace("obj_key_", "door_")
-                        : "door_room_102";
+                    string doorId = !string.IsNullOrEmpty(resolvedDoorId)
+                        ? resolvedDoorId
+                        : (truth.RequiredAccessKeyId != null
+                            ? truth.RequiredAccessKeyId.Replace("obj_key_", "door_")
+                            : "door_room_102");
                     evtAsset.AddEffect(new DoorStateEffect(doorId, DoorLockState.Unlocked, DoorOpenState.Open));
                 }
                 else if (step.ActionType == "ExecuteMurder")
