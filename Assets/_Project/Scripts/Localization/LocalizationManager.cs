@@ -1,0 +1,720 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace TomorrowsCrime.Localization
+{
+    public enum GameLanguage
+    {
+        English = 0,
+        Persian = 1
+    }
+
+    /// <summary>
+    /// Central Bilingual Localization Service (English / Persian - فارسی) for Tomorrow's Crime.
+    /// Persists player preference in PlayerPrefs, fires live hot-switch notifications,
+    /// and provides natural, literary 1928 detective Persian translations for all UI screens,
+    /// HUD elements, Cluedo pillars, interaction prompts, character names, and spoken dialogue.
+    /// </summary>
+    public static class LocalizationManager
+    {
+        private const string PrefLanguageKey = "TC_Settings_Language";
+
+        private static bool _initialized;
+        private static GameLanguage _currentLanguage = GameLanguage.English;
+
+        public static event Action<GameLanguage> OnLanguageChanged;
+
+        public static GameLanguage CurrentLanguage
+        {
+            get
+            {
+                EnsureInitialized();
+                return _currentLanguage;
+            }
+        }
+
+        public static bool IsPersian => CurrentLanguage == GameLanguage.Persian;
+        public static bool IsEnglish => CurrentLanguage == GameLanguage.English;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            _initialized = false;
+            OnLanguageChanged = null;
+        }
+
+        private static void EnsureInitialized()
+        {
+            if (_initialized) return;
+            _initialized = true;
+            int saved = PlayerPrefs.GetInt(PrefLanguageKey, (int)GameLanguage.English);
+            _currentLanguage = saved == (int)GameLanguage.Persian ? GameLanguage.Persian : GameLanguage.English;
+        }
+
+        public static void SetLanguage(GameLanguage language)
+        {
+            EnsureInitialized();
+            if (_currentLanguage == language) return;
+
+            _currentLanguage = language;
+            PlayerPrefs.SetInt(PrefLanguageKey, (int)language);
+            PlayerPrefs.Save();
+            PersianTextShaper.ClearCache();
+            OnLanguageChanged?.Invoke(language);
+        }
+
+        public static void ToggleLanguage()
+        {
+            SetLanguage(IsPersian ? GameLanguage.English : GameLanguage.Persian);
+        }
+
+        /// <summary>
+        /// Returns the localized raw string (unshaped) for a key, or chooses directly between en and fa.
+        /// </summary>
+        public static string Pick(string english, string persian)
+        {
+            return IsPersian ? persian : english;
+        }
+
+        /// <summary>
+        /// Returns the display-ready string (automatically shaped for Unity IMGUI when Persian is active).
+        /// </summary>
+        public static string Display(string english, string persian, int wrapChars = 0)
+        {
+            return IsPersian ? PersianTextShaper.Shape(persian, wrapChars) : english;
+        }
+
+        /// <summary>
+        /// Shapes any raw Persian text for Unity IMGUI (passthrough for English).
+        /// </summary>
+        public static string ShapeIfNeeded(string text, int wrapChars = 0)
+        {
+            if (string.IsNullOrEmpty(text)) return string.Empty;
+            if (!IsPersian && !PersianTextShaper.ContainsRtl(text)) return text;
+            return PersianTextShaper.Shape(text, wrapChars);
+        }
+
+        /// <summary>
+        /// Translates a known English UI/dialogue/evidence/prompt phrase into Persian when Persian is active.
+        /// Keeps English untouched when English is active.
+        /// </summary>
+        public static string TranslateText(string englishText)
+        {
+            if (string.IsNullOrEmpty(englishText) || !IsPersian) return englishText ?? string.Empty;
+
+            if (ExactTranslations.TryGetValue(englishText.Trim(), out string exactFa))
+            {
+                return exactFa;
+            }
+
+            // Dynamic prompt & phrase patterns
+            string s = englishText.Trim();
+
+            // Interaction prompt patterns
+            if (s.StartsWith("Question ", StringComparison.OrdinalIgnoreCase))
+                return "گفت‌وگو با " + TranslateProperName(s.Substring("Question ".Length));
+            if (s.StartsWith("Consult ", StringComparison.OrdinalIgnoreCase))
+                return "مشورت با " + TranslateProperName(s.Substring("Consult ".Length));
+            if (s.StartsWith("Examine ", StringComparison.OrdinalIgnoreCase))
+                return "بررسی " + TranslateDynamicTerms(s.Substring("Examine ".Length));
+            if (s.StartsWith("Inspect ", StringComparison.OrdinalIgnoreCase))
+                return "بازرسی " + TranslateDynamicTerms(s.Substring("Inspect ".Length));
+            if (s.StartsWith("Open ", StringComparison.OrdinalIgnoreCase))
+                return "باز کردن " + TranslateDynamicTerms(s.Substring("Open ".Length));
+            if (s.StartsWith("Close ", StringComparison.OrdinalIgnoreCase))
+                return "بستن " + TranslateDynamicTerms(s.Substring("Close ".Length));
+            if (s.StartsWith("Unlock ", StringComparison.OrdinalIgnoreCase))
+                return "باز کردن قفل " + TranslateDynamicTerms(s.Substring("Unlock ".Length));
+            if (s.StartsWith("Call Elevator", StringComparison.OrdinalIgnoreCase))
+                return "فراخوانی آسانسور [E]";
+            if (s.StartsWith("Press Floor ", StringComparison.OrdinalIgnoreCase))
+                return "رفتن به طبقه " + s.Substring("Press Floor ".Length);
+            if (s.StartsWith("Ring Reception Bell", StringComparison.OrdinalIgnoreCase))
+                return "زدن زنگ پذیرش [E]";
+            if (s.StartsWith("Switch Lamp", StringComparison.OrdinalIgnoreCase) || s.StartsWith("Toggle Lamp", StringComparison.OrdinalIgnoreCase))
+                return "روشن/خاموش کردن چراغ [E]";
+            if (s.StartsWith("Sit ", StringComparison.OrdinalIgnoreCase))
+                return "نشستن [E]";
+            if (s.StartsWith("Stand Up", StringComparison.OrdinalIgnoreCase))
+                return "بلند شدن [Space / E]";
+            if (s.EndsWith("'s alibi logged in Case Dossier.", StringComparison.OrdinalIgnoreCase))
+                return "اظهارات " + TranslateProperName(s.Substring(0, s.Length - "'s alibi logged in Case Dossier.".Length)) + " در پرونده ثبت شد.";
+            if (s.StartsWith("Suspicious activity lead logged by ", StringComparison.OrdinalIgnoreCase))
+                return "سرنخ فعالیت مشکوک از " + TranslateProperName(s.Substring("Suspicious activity lead logged by ".Length).TrimEnd('.')) + " ثبت شد.";
+            int confrontIdx = s.IndexOf(" confronted with ", StringComparison.OrdinalIgnoreCase);
+            if (confrontIdx > 0)
+                return TranslateProperName(s.Substring(0, confrontIdx)) + " با «" + TranslateDynamicTerms(s.Substring(confrontIdx + " confronted with ".Length).TrimEnd('.')) + "» روبه‌رو شد.";
+            if (s.StartsWith("Destination: ", StringComparison.OrdinalIgnoreCase))
+                return "مقصد: " + TranslateRoomName(s.Substring("Destination: ".Length));
+            if (s.StartsWith("Now at: ", StringComparison.OrdinalIgnoreCase))
+                return "موقعیت فعلی: " + TranslateRoomName(s.Substring("Now at: ".Length));
+
+            return TranslateDynamicTerms(s);
+        }
+
+        public static string TranslateProperName(string name)
+        {
+            if (string.IsNullOrEmpty(name) || !IsPersian) return name ?? string.Empty;
+            string clean = name.Trim();
+            if (NameMap.TryGetValue(clean, out string fa)) return fa;
+
+            string result = clean;
+            foreach (var kvp in NameMap)
+            {
+                if (result.IndexOf(kvp.Key, StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    result = ReplaceCaseInsensitive(result, kvp.Key, kvp.Value);
+                }
+            }
+            return result;
+        }
+
+        public static string TranslateRoomName(string room)
+        {
+            if (string.IsNullOrEmpty(room) || !IsPersian) return room ?? string.Empty;
+            string clean = room.Trim();
+            if (RoomMap.TryGetValue(clean, out string fa)) return fa;
+            foreach (var kvp in RoomMap)
+            {
+                if (clean.IndexOf(kvp.Key, StringComparison.OrdinalIgnoreCase) >= 0)
+                    return kvp.Value;
+            }
+            return TranslateDynamicTerms(clean);
+        }
+
+        public static string TranslateWeaponName(string weapon)
+        {
+            if (string.IsNullOrEmpty(weapon) || !IsPersian) return weapon ?? string.Empty;
+            string clean = weapon.Trim();
+            if (WeaponMap.TryGetValue(clean, out string fa)) return fa;
+            foreach (var kvp in WeaponMap)
+            {
+                if (clean.IndexOf(kvp.Key, StringComparison.OrdinalIgnoreCase) >= 0)
+                    return kvp.Value;
+            }
+            return clean;
+        }
+
+        public static string TranslateMotiveName(string motive)
+        {
+            if (string.IsNullOrEmpty(motive) || !IsPersian) return motive ?? string.Empty;
+            string clean = motive.Trim();
+            if (MotiveMap.TryGetValue(clean, out string fa)) return fa;
+            foreach (var kvp in MotiveMap)
+            {
+                if (clean.IndexOf(kvp.Key, StringComparison.OrdinalIgnoreCase) >= 0)
+                    return kvp.Value;
+            }
+            return clean;
+        }
+
+        public static string TranslateCategory(string category)
+        {
+            if (string.IsNullOrEmpty(category) || !IsPersian) return category ?? string.Empty;
+            switch (category.Trim().ToLowerInvariant())
+            {
+                case "all": return "همه";
+                case "forensics":
+                case "forensic": return "پزشکی قانونی";
+                case "documents":
+                case "document": return "اسناد";
+                case "keys":
+                case "key": return "کلیدها";
+                case "weapons":
+                case "weapon": return "سلاح‌ها";
+                case "tools":
+                case "tool": return "ابزارها";
+                case "items":
+                case "item":
+                case "physical clue": return "اشیا";
+                default: return category;
+            }
+        }
+
+        public static string TranslateRole(string role)
+        {
+            if (string.IsNullOrEmpty(role) || !IsPersian) return role ?? string.Empty;
+            string r = role.Trim().ToLowerInvariant();
+            if (r.Contains("assistant") || r.Contains("partner")) return "دستیار کارآگاه • اسکاتلند یارد";
+            if (r.Contains("police") || r.Contains("officer") || r.Contains("inspector")) return "پلیس متروپولیتن";
+            if (r.Contains("concierge")) return "سرپیشخدمت هتل";
+            if (r.Contains("receptionist")) return "مسئول پذیرش";
+            if (r.Contains("chef")) return "سرآشپز ارشد";
+            if (r.Contains("maid") || r.Contains("housekeeping")) return "خدمتکار طبقه";
+            if (r.Contains("engineer")) return "مهندس تأسیسات";
+            if (r.Contains("manager")) return "مدیر کل هتل";
+            if (r.Contains("noble") || r.Contains("lord")) return "اشراف‌زاده مهمان";
+            if (r.Contains("society") || r.Contains("madame")) return "بانوی اشرافی";
+            if (r.Contains("doctor") || r.Contains("surgeon")) return "پزشک و سم‌شناس";
+            if (r.Contains("journalist")) return "روزنامه‌نگار تحقیقی";
+            return role;
+        }
+
+        public static string TranslateDynamicTerms(string raw)
+        {
+            if (string.IsNullOrEmpty(raw) || !IsPersian) return raw ?? string.Empty;
+            string s = raw;
+
+            // Replace longer phrases first
+            foreach (var kvp in RoomMap)
+                s = ReplaceCaseInsensitive(s, kvp.Key, kvp.Value);
+            foreach (var kvp in WeaponMap)
+                s = ReplaceCaseInsensitive(s, kvp.Key, kvp.Value);
+            foreach (var kvp in MotiveMap)
+                s = ReplaceCaseInsensitive(s, kvp.Key, kvp.Value);
+            foreach (var kvp in NameMap)
+                s = ReplaceCaseInsensitive(s, kvp.Key, kvp.Value);
+
+            s = ReplaceCaseInsensitive(s, "Police Dispatch:", "گزارش پلیس:");
+            s = ReplaceCaseInsensitive(s, "Initial Forensics: Time & Access", "پزشکی قانونی اولیه: زمان و دسترسی");
+            s = ReplaceCaseInsensitive(s, "Brass Keycard", "کارت کلید برنجی");
+            s = ReplaceCaseInsensitive(s, "Brass Key", "کلید برنجی");
+            s = ReplaceCaseInsensitive(s, "Keycard", "کارت کلید");
+            s = ReplaceCaseInsensitive(s, "Locked", "قفل است");
+            s = ReplaceCaseInsensitive(s, "Door", "در");
+            s = ReplaceCaseInsensitive(s, "Drawer", "کشو");
+            s = ReplaceCaseInsensitive(s, "Desk Lamp", "چراغ رومیزی");
+            s = ReplaceCaseInsensitive(s, "Lamp", "چراغ");
+            s = ReplaceCaseInsensitive(s, "Ground Floor", "طبقه همکف");
+            s = ReplaceCaseInsensitive(s, "First Floor", "طبقه اول");
+            s = ReplaceCaseInsensitive(s, "Second Floor", "طبقه دوم");
+            s = ReplaceCaseInsensitive(s, "Third Floor", "طبقه سوم");
+            s = ReplaceCaseInsensitive(s, "West Wing", "بال غربی");
+            s = ReplaceCaseInsensitive(s, "East Wing", "بال شرقی");
+            s = ReplaceCaseInsensitive(s, "Central Hall", "تالار مرکزی");
+            return s;
+        }
+
+        private static string ReplaceCaseInsensitive(string source, string search, string replacement)
+        {
+            if (string.IsNullOrEmpty(source) || string.IsNullOrEmpty(search)) return source;
+            int idx = source.IndexOf(search, StringComparison.OrdinalIgnoreCase);
+            if (idx < 0) return source;
+            var sb = new System.Text.StringBuilder(source.Length + 16);
+            int prev = 0;
+            while (idx >= 0)
+            {
+                sb.Append(source, prev, idx - prev);
+                sb.Append(replacement);
+                prev = idx + search.Length;
+                idx = source.IndexOf(search, prev, StringComparison.OrdinalIgnoreCase);
+            }
+            sb.Append(source, prev, source.Length - prev);
+            return sb.ToString();
+        }
+
+        // =====================================================================
+        // CHARACTER, ROOM, WEAPON & MOTIVE BILINGUAL DICTIONARIES
+        // =====================================================================
+        private static readonly Dictionary<string, string> NameMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Concierge Pierre"] = "پیر (سرپیشخدمت)",
+            ["Celeste Moreau"] = "سلست مورو (پذیرش)",
+            ["Receptionist Celeste"] = "سلست مورو (پذیرش)",
+            ["Chef Marcel"] = "سرآشپز مارسل",
+            ["Clara Vance (Housekeeping)"] = "کلارا ونس (خدمتکار)",
+            ["Clara Vance"] = "کلارا ونس",
+            ["Maid Clara"] = "کلارا (خدمتکار)",
+            ["Otto Krause (Engineer)"] = "اتو کراوزه (مهندس)",
+            ["Otto Krause"] = "اتو کراوزه",
+            ["Engineer Otto"] = "مهندس اتو",
+            ["Julian Adler (Manager)"] = "جولیان آدلر (مدیر هتل)",
+            ["Manager Adler"] = "مدیر آدلر",
+            ["Julian Adler"] = "جولیان آدلر",
+            ["Lord Harrington"] = "لرد هرینگتون",
+            ["Madame Valerie"] = "مادام والری",
+            ["Dr. Sterling"] = "دکتر استرلینگ",
+            ["Vivian Monroe (Journalist)"] = "ویویان مونرو (روزنامه‌نگار)",
+            ["Vivian Monroe"] = "ویویان مونرو",
+            ["Inspector Vance"] = "بازرس ونس",
+            ["Officer Miller"] = "افسر میلر",
+            ["Officer Hayes"] = "افسر هیز",
+            ["Partner Arthur Finch"] = "آرتور فینچ (دستیار کارآگاه)",
+            ["Arthur Finch"] = "آرتور فینچ",
+            ["Detective Partner Arthur"] = "دستیار آرتور فینچ"
+        };
+
+        private static readonly Dictionary<string, string> RoomMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Room 101 (Guest Suite)"] = "اتاق 101 (سوئیت مهمان)",
+            ["Room 101 Guest Suite"] = "اتاق 101 (سوئیت مهمان)",
+            ["room_guest_101"] = "اتاق 101 (سوئیت مهمان)",
+            ["Suite 101"] = "سوئیت 101",
+            ["Room 101"] = "اتاق 101",
+            ["Room 102 (VIP Suite)"] = "اتاق 102 (سوئیت ویژه)",
+            ["Room 102 VIP Suite"] = "اتاق 102 (سوئیت ویژه)",
+            ["Room 102 Suite"] = "اتاق 102 (سوئیت ویژه)",
+            ["room_guest_102"] = "اتاق 102 (سوئیت ویژه)",
+            ["Suite 102"] = "سوئیت 102",
+            ["Room 102"] = "اتاق 102",
+            ["Room 103 (Dr. Sterling Suite)"] = "اتاق 103 (سوئیت دکتر استرلینگ)",
+            ["Room 103 Suite"] = "اتاق 103 (سوئیت مهمان)",
+            ["room_guest_103"] = "اتاق 103 (سوئیت دکتر استرلینگ)",
+            ["Suite 103"] = "سوئیت 103",
+            ["Room 103"] = "اتاق 103",
+            ["Executive Staff Office"] = "دفتر مدیریت هتل",
+            ["room_staff_office"] = "دفتر مدیریت هتل",
+            ["Maintenance & Boiler Room"] = "موتورخانه و تأسیسات",
+            ["Maintenance Utility Room"] = "موتورخانه و تأسیسات",
+            ["room_utility"] = "موتورخانه و تأسیسات",
+            ["Grand Dining Hall"] = "تالار بزرگ غذاخوری",
+            ["room_dining"] = "تالار بزرگ غذاخوری",
+            ["Hotel Kitchen & Scullery"] = "آشپزخانه و شست‌وشو",
+            ["room_kitchen"] = "آشپزخانه و شست‌وشو",
+            ["Grand Marble Lobby"] = "لابی بزرگ مرمرین",
+            ["Grand Lobby"] = "لابی بزرگ هتل",
+            ["room_lobby"] = "لابی بزرگ هتل",
+            ["Front Reception Desk"] = "میز پذیرش اصلی",
+            ["room_reception"] = "میز پذیرش اصلی",
+            ["Grand Library"] = "کتابخانه بزرگ",
+            ["room_library"] = "کتابخانه بزرگ",
+            ["Housekeeping Storage"] = "انبار خانه‌داری",
+            ["room_housekeeping"] = "انبار خانه‌داری",
+            ["First Floor Gallery"] = "گالری طبقه اول",
+            ["Second Floor Gallery"] = "گالری طبقه دوم",
+            ["Penthouse Suite"] = "سوئیت پنت‌هاوس"
+        };
+
+        private static readonly Dictionary<string, string> WeaponMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Heavy Meat Cleaver"] = "ساطور سنگین آشپزخانه",
+            ["Sharp Blade — Meat Cleaver"] = "سلاح سرد — ساطور قصابی",
+            ["SharpCleaver"] = "سلاح سرد — ساطور قصابی",
+            ["Heavy Brass Candlestick"] = "شمعدان سنگین برنجی",
+            ["Blunt Force — Brass Candlestick"] = "ضربه سنگین — شمعدان برنجی",
+            ["BluntForceCandlestick"] = "ضربه سنگین — شمعدان برنجی",
+            ["Amber Alkaloid Poison Vial"] = "شیشه سم آلکالوئید کهربایی",
+            ["Cyanide Poison Tincture"] = "تنتور سم سیانور",
+            ["PoisonTincture"] = "تنتور سم سیانور",
+            ["Steel Pipe Wrench"] = "آچار لوله فولادی سنگین",
+            ["Blunt Force — Steel Pipe Wrench"] = "ضربه سنگین — آچار لوله فولادی",
+            ["BluntForceWrench"] = "ضربه سنگین — آچار لوله فولادی"
+        };
+
+        private static readonly Dictionary<string, string> MotiveMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Blackmail Silence"] = "حق‌السکوت و اخاذی",
+            ["Financial Embezzlement"] = "اختلاس مالی",
+            ["Family Inheritance"] = "ارث و میراث خانوادگی",
+            ["Stolen Industrial Patents"] = "سرقت حق اختراع صنعتی",
+            ["Contraband Jewels"] = "جواهرات قاچاق"
+        };
+
+        // =====================================================================
+        // FULL SPOKEN DIALOGUE & ARTHUR GUIDANCE LITERARY 1928 PERSIAN SCRIPT
+        // Matches voice_manifest.json + Arthur Finch lines 1:1 for studio TTS!
+        // =====================================================================
+        private static readonly Dictionary<string, string> ExactTranslations = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            // --- GREETINGS (ALL 14 CHARACTERS) ---
+            ["Ah, Detective. Good evening. I trust Meridian House meets your standards. The front desk remains entirely at your service, though I assure you protocol has been strictly maintained."]
+                = "آه، کارآگاه. عصر بخیر. امیدوارم هتل مریدین در شأن و تراز شما باشد. میز پذیرش کاملاً در خدمت شماست، هرچند اطمینان می‌دهم تمام تشریفات با دقت کامل رعایت شده است.",
+
+            ["Bonsoir, Detective! Please keep your voice down—the walls have ears tonight. What can I check in the registration ledger for you?"]
+                = "بونسوار کارآگاه! لطفاً کمی آهسته‌تر صحبت کنید... امشب حتی دیوارها هم گوش دارند! بگویید، چه چیزی را برایتان در دفتر ثبت مهمانان بررسی کنم؟",
+
+            ["Sacré bleu, Detective! Unless you are here to compliment my midnight consommé, make it fast! I have prep work for tomorrow and my kitchen is not a police precinct!"]
+                = "ساکره بلو، کارآگاه! اگر نیامده‌اید از سوپ کنسومه نیمه‌شب من تعریف کنید، سریع حرفتان را بزنید! برای فردا کار دارم و آشپزخانه من کلانتری نیست!",
+
+            ["O-oh! Good evening, Detective... Please excuse the mess, I was just finishing turn-down service. Has... has something terrible happened in the hotel?"]
+                = "اوه... عصر بخیر کارآگاه... ببخشید این همه شلوغی را، تازه داشتم مرتب کردن اتاق‌ها را تمام می‌کردم. آیا... آیا اتفاق هولناکی در هتل افتاده؟",
+
+            ["Guten Abend. If you're here to complain about hot water on the upper floors, go speak to the manager. Otherwise, speak up—these boilers are deafening."]
+                = "گوتن آبند. اگر برای شکایت از آب گرم طبقات بالا آمده‌اید، بروید سراغ مدیر هتل. در غیر این صورت بلندتر حرف بزنید؛ صدای این دیگ‌های بخار آدم را کر می‌کند.",
+
+            ["Ah, Detective. I trust you are conducting your inquiries with utmost discretion? Meridian House caters to an elite clientele and we cannot afford sensationalized scandal."]
+                = "آه، کارآگاه. امیدوارم تحقیقاتتان را با نهایت رازداری انجام دهید. هتل مریدین میزبان مهمانان برجسته است و ما به هیچ وجه طاقت یک رسوایی پرسرصدا را نداریم.",
+
+            ["Hmph. Who gave you permission to interrupt me, officer? If this is about the commotion in the east corridor, your staff has already failed my expectations."]
+                = "همف! چه کسی به شما اجازه داد مزاحم من شوید افسر؟ اگر موضوع درباره هیاهوی راهروی شرقی است، نیروهایتان همین حالا هم از انتظار من بسیار پایین‌تر بوده‌اند.",
+
+            ["Oh, darling! You have the intense look of an inquisitor. Tell me, is this dreary hotel finally producing some excitement, or are you just admiring my pearls?"]
+                = "اوه عزیزم! چه نگاه نافذی دارید، درست مثل یک بازجوی سخت‌گیر... به من بگویید، بالاخره در این هتل کسل‌کننده اتفاق هیجان‌انگیزی افتاده یا فقط محو مرواریدهای من شده‌اید؟",
+
+            ["Good evening, Inspector. If someone requires immediate resuscitation or medical attention, take me to them at once. Otherwise, I am attempting to finish my toxicology papers."]
+                = "عصر بخیر بازرس. اگر کسی نیاز فوری به احیا یا مراقبت پزشکی دارد، بی‌درنگ مرا پیش او ببرید. در غیر این صورت دارم مقالات سم‌شناسی‌ام را تمام می‌کنم.",
+
+            ["Well, well. If it isn't the law. Look, Detective, you give me the scoop on what's going down, and I'll give you the real dirt on this gilded snake pit. Deal?"]
+                = "به به، ببین کی اینجاست؛ خودِ قانون! گوش کن کارآگاه، تو خبر داغ ماجرا را به من بده، من هم کثافت‌کاری‌های واقعی این لانه مارِ طلاکوب را برایت رو می‌کنم. قبوله؟",
+
+            ["Detective, glad you made it. We've cordoned off the body and kept the hotel staff inside the building. Ask me for the crime briefing, forensics, or suspect leads."]
+                = "کارآگاه، خوشحالم که رسیدید. اطراف جسد را قرنطینه کرده‌ایم و تمام کارکنان هتل را داخل ساختمان نگه داشته‌ایم. درباره گزارش صحنه جرم، پزشکی قانونی یا سرنخ مظنونین از من بپرسید.",
+
+            ["Detective! I've been dusting the perimeter and cataloging trace residue around the victim. I have the forensic weapon profile ready whenever you want to hear it."]
+                = "کارآگاه! داشتم اطراف صحنه را انگشت‌نگاری و بقایای اطراف مقتول را ثبت می‌کردم. گزارش دقیق سلاح قتل از پزشکی قانونی آماده است؛ هر وقت خواستید بشنوید در خدمتم.",
+
+            ["Evening, Detective. I secured the doorway and interviewed the nearest witnesses on the floor. Ask me about room access, the key trail, or suspicious movements."]
+                = "عصر بخیر کارآگاه. ورودی اتاق را ایمن کردم و با نزدیک‌ترین شاهدان این طبقه صحبت کردم. درباره نحوه ورود به اتاق، رد کلید یا ترددهای مشکوک از من بپرسید.",
+
+            ["Evening, Chief. Arthur Finch, assigned to assist your inquiry at Meridian House. Take your time — the murder scene is right beside us, and I'll help keep our leads straight without jumping to conclusions."]
+                = "عصر بخیر رئیس! آرتور فینچ هستم؛ مأمور همراه شما در پرونده هتل مریدین. عجله نکنید، صحنه جرم همین کنار ماست و من کمکتان می‌کنم سرنخ‌ها را منظم کنار هم بگذاریم، بی‌آنکه پیش‌داوری کنیم.",
+
+            // --- CULPRIT ALIBIS ---
+            ["I remained stationed behind the reception desk all evening, Detective! If anyone claims they saw me upstairs near the suites with an apothecary vial, they are lying to ruin my reputation!"]
+                = "من تمام شب پشت میز پذیرش ایستاده بودم کارآگاه! اگر کسی ادعا کند مرا طبقه بالا کنار سوئیت‌ها با یک شیشه دارو دیده، دروغ می‌گوید تا آبروی مرا ببرد!",
+
+            ["I was at my cooking range all night, sweat dripping off my brow! If someone took my French cleaver into the executive office, they stole it while I was in the pantry! I am an artist, not a murderer!"]
+                = "من تمام شب پای اجاق عرق می‌ریختم! اگر کسی ساطور فرانسوی مرا به دفتر مدیریت برده، وقتی توی انبار بودم دزدیده! من یک هنرمندم، نه یک قاتل!",
+
+            ["I was folding towels in housekeeping all night, Detective! Please believe me, I would never harm a guest! I... I only entered the guest rooms to drop off clean linens!"]
+                = "من تمام شب در بخش خانه‌داری حوله تا می‌کردم کارآگاه! باور کنید، هرگز به هیچ مهمانی آسیب نمی‌زنم! من... من فقط برای گذاشتن ملحفه تمیز وارد اتاق‌ها شدم!",
+
+            ["I was bleeding the valves on Boiler #2 down in the utility basement! The wrench missing from my chest? Anyone could have forced the lock while the blowoff was venting!"]
+                = "پایین در موتورخانه داشتم شیرهای دیگ بخار شماره دو را هواگیری می‌کردم! آچاری که از جعبه‌ام گم شده؟ وقتی بخار تخلیه می‌شد، هر کسی می‌توانست قفلش را بشکند!",
+
+            ["I was locked inside my private executive office balancing the confidential hotel accounts! I had no knowledge of any violence until the alarm was raised! My door was bolted from the inside!"]
+                = "درِ دفتر خصوصی‌ام قفل بود و مشغول تراز کردن حساب‌های محرمانه هتل بودم! تا پیش از به صدا درآمدن آژیر هیچ اطلاعی از جنایت نداشتم! در از داخل چفت بود!",
+
+            ["I was in my private suite resting, as befits a gentleman of my years and standing! I have no need to account for my movements to inquisitive detectives!"]
+                = "در سوئیت خصوصی‌ام استراحت می‌کردم، همان‌طور که در شأن یک نجیب‌زاده با سن و جایگاه من است! هیچ نیازی نمی‌بینم رفت‌وآمدم را به کارآگاهان کنجکاو پس بدهم!",
+
+            ["I was sitting at my vanity arranging my pearls! A lady does not account for her every minute to strangers, Detective, especially when tragedy strikes!"]
+                = "پشت میز آرایشم نشسته بودم و مرواریدهایم را مرتب می‌کردم! یک بانو تک‌تک دقایقش را به غریبه‌ها گزارش نمی‌دهد کارآگاه، به‌خصوص وسط یک فاجعه!",
+
+            ["I was in Suite 103 reviewing clinical toxicology case studies! I had no reason to harm anyone with blunt force or poison! I took an oath to preserve human life!"]
+                = "در سوئیت 103 مشغول بررسی پرونده‌های سم‌شناسی بالینی بودم! هیچ انگیزه‌ای برای ضربه زدن یا مسموم کردن کسی نداشتم! من قسم خورده‌ام جان انسان‌ها را حفظ کنم!",
+
+            ["I was sitting right there in the lobby lounge typing notes for my society column! If I slipped into the corridors, it was strictly for journalistic background, not murder!"]
+                = "همین‌جا توی سالن لابی نشسته بودم و یادداشت‌های ستون اجتماعی‌ام را تایپ می‌کردم! اگر هم سری به راهروها زدم، فقط برای گزارش خبری بود، نه قتل!",
+
+            ["I was in my quarters all night, Detective. I know nothing about any crime and I assure you I am completely innocent."]
+                = "تمام شب در اتاق خودم بودم کارآگاه. هیچ اطلاعی از این جنایت ندارم و به شما اطمینان می‌دهم کاملاً بی‌گناهم.",
+
+            // --- INNOCENT ALIBIS ---
+            ["From 00:00 to 01:10 I stood behind the reception desk checking keys. Between 01:10 and 02:20 I inspected the central lobby and east transport hallway. Mademoiselle Celeste saw me at the front desk when she brought the ledger."]
+                = "از نیمه‌شب تا ساعت 01:10 پشت میز پذیرش کلیدها را بررسی می‌کردم. بین 01:10 تا 02:20 لابی مرکزی و راهروی شرقی را سرکشی کردم. مادمازل سلست وقتی دفتر را آورد مرا پشت میز دید.",
+
+            ["I was stationed at the reception counter until 01:30 logging guest telegrams. Between 01:30 and 02:45 I took billing invoices to Mr. Adler's office, then stopped by the lounge for water before returning."]
+                = "تا ساعت 01:30 پشت پیشخوان پذیرش تلگراف مهمانان را ثبت می‌کردم. بین 01:30 تا 02:45 صورت‌حساب‌ها را به دفتر آقای آدلر بردم و پیش از برگشت، برای نوشیدن آب سری به سالن زدم.",
+
+            ["At midnight I was prepping beef consommé at the cooking range. At 01:20 I was in the dry pantry checking spices, and by 02:30 I carried fresh rolls into the dining room. My apron was covered in broth and flour."]
+                = "نیمه‌شب پای اجاق مشغول آماده کردن کنسومه گوشت بودم. ساعت 01:20 در انبار خشک ادویه‌ها را چک کردم و ساعت 02:30 نان‌های تازه را به تالار غذاخوری بردم. پیشبندم هنوز پر از آرد و عصاره است.",
+
+            ["From midnight to 01:15 I was in the linen room sorting fresh towels. Then I did turn-down service in Room 101, dusted the reading tables in the library, and swept the gallery runner. I didn't leave the second floor all night."]
+                = "از نیمه‌شب تا 01:15 در اتاق ملحفه‌ها حوله‌های تازه را جدا می‌کردم. بعد اتاق 101 را آماده کردم، میزهای کتابخانه را گردگیری کردم و فرش گالری را جارو زدم. تمام شب از آن طبقه بیرون نرفتم.",
+
+            ["From midnight to 01:15 I was bleeding the valves on Boiler #2. Then I checked the electrical breakers at 01:30 and walked the ground service corridor inspecting steam traps. You can still smell the machine grease on my hands."]
+                = "از نیمه‌شب تا 01:15 شیرهای دیگ شماره دو را هواگیری می‌کردم. ساعت 01:30 فیوزهای برق را چک کردم و در راهروی سرویس همکف تله‌های بخار را دیدم. هنوز بوی گریس از دست‌هایم می‌آید.",
+
+            ["I was sequestered in my executive office until 01:40 reviewing accounts. Afterward, I made a brief inspection of the dining hall and lobby before returning to lock the safe at 03:55."]
+                = "تا ساعت 01:40 در دفتر مدیریت مشغول بررسی حساب‌ها بودم. پس از آن گشتی کوتاه در تالار غذاخوری و لابی زدم و ساعت 03:55 برای قفل کردن گاوصندوق برگشتم.",
+
+            ["At midnight I was drafting correspondence in Suite 101. At 01:25 I walked to the library to consult an atlas, glanced into the chess room, and returned to my suite. My valet can confirm my routine."]
+                = "نیمه‌شب در سوئیت 101 مشغول نوشتن مکاتباتم بودم. ساعت 01:25 به کتابخانه رفتم تا اطلس را ببینم، نگاهی به اتاق شطرنج انداختم و به سوئیتم برگشتم. پیشخدمت شخصی‌ام هم تأیید می‌کند.",
+
+            ["Midnight found me at my vanity in Suite 102 fixing my jewelry. Around 01:20 I stepped into the library archive for a volume of poetry, then took the midnight air on the balcony before returning to my desk."]
+                = "نیمه‌شب در سوئیت 102 پای میز آرایش جواهراتم را مرتب می‌کردم. حدود 01:20 برای برداشتن یک دیوان شعر به کتابخانه رفتم و بعد کمی هوای نیمه‌شب را در بالکن تنفس کردم.",
+
+            ["From midnight to 01:30 I was reading medical treatises in Suite 103. At 01:30 I took a brief stroll to the library to check a pharmacological text, then paced the gallery before turning in."]
+                = "از نیمه‌شب تا 01:30 در سوئیت 103 رساله‌های پزشکی می‌خواندم. ساعت 01:30 قدمی تا کتابخانه زدم تا مرجع داروشناسی را ببینم و پیش از خواب کمی در گالری راه رفتم.",
+
+            ["I was in the lobby lounge until 01:20 keeping my eyes peeled. Then I checked the ground corridor and had a drink at the Golden Quill bar. Several patrons saw me taking notes."]
+                = "تا ساعت 01:20 در سالن لابی نشسته بودم و چهارچشمی اطراف را می‌پاییدم. بعد راهروی همکف را دیدم و در بار گلدن کویل نوشیدنی خوردم. چند مهمان مرا در حال یادداشت‌برداری دیدند.",
+
+            // --- DUTIES ---
+            ["I have served as Head Concierge at Meridian House for twelve years. I manage guest arrivals, supervise the luggage staff, and hold sole custody of the brass key cabinet. Discretion is my highest creed."]
+                = "دوازده سال است سرپیشخدمت هتل مریدین هستم. ورود مهمانان، کارمندان چمدان و نگهداری انحصاری کمد کلیدهای برنجی بر عهده من است. رازداری والاترین اصل من است.",
+
+            ["I manage guest check-ins, telephone switchboard dispatches, and registration records. People assume receptionists just stamp receipts, but we see who arrives in the dead of night and who pays in unmarked banknotes."]
+                = "پذیرش مهمانان، مرکز تلفن و دفتر ثبت با من است. مردم خیال می‌کنند مسئول پذیرش فقط رسید مُهر می‌زند، اما ما می‌بینیم چه کسی دل شب می‌آید و چه کسی با اسکناس‌های بی‌شماره پول می‌دهد!",
+
+            ["I am the culinary director of Meridian House! I command the kitchen, prepare the banquet courses, and protect my pantry from cheap bureaucrats like Julian Adler who try to slash my cream and truffle budget!"]
+                = "من سرآشپز ارشد هتل مریدین هستم! فرمانده این آشپزخانه‌ام، ضیافت‌ها را آماده می‌کنم و انبارم را از دست مدیران خسیسی مثل جولیان آدلر که می‌خواهند بودجه خامه و قارچ مرا ببرند نجات می‌دهم!",
+
+            ["I am the second-floor chambermaid, sir. I change the linens, air out the suites, turn down beds, and polish the brass fixtures. I try to stay invisible—distinguished guests prefer not to notice servants."]
+                = "خدمتکار طبقه هستم آقا. ملحفه‌ها را عوض می‌کنم، هوای سوئیت‌ها را تازه می‌کنم، تخت‌ها را می‌چینم و برنج‌ها را برق می‌اندازم. سعی می‌کنم نامرئی باشم؛ مهمانان متشخص دوست ندارند خدمتکاران به چشم بیایند.",
+
+            ["I keep this grand palace from falling apart. Steam boilers, electrical dynamos, elevator counterweights, plumbing valves. Without me, these wealthy aristocrats would be freezing in the dark."]
+                = "من این قصر مجلل را سرپا نگه می‌دارم. دیگ‌های بخار، دینام‌های برق، وزنه‌های آسانسور و شیرهای لوله. بدون من این اشراف‌زاده‌های ثروتمند توی تاریکی یخ می‌زدند.",
+
+            ["I am the General Manager. I oversee all operations, balance the books, and ensure our distinguished clientele experiences luxury without vulgar disturbances. The hotel's reputation is in my hands."]
+                = "مدیر کل هتل هستم. بر تمام بخش‌ها نظارت دارم، دفاتر را تراز می‌کنم و مطمئن می‌شوم مهمانان برجسته ما بدون هیچ آشوبی از شکوه هتل لذت ببرند. اعتبار مریدین در دست من است.",
+
+            ["I am Lord Harrington, 7th Earl of Westlake. I do not have 'duties'; I have ancestral estates, investments to safeguard, and family members who seem incapable of living within their means."]
+                = "من لرد هرینگتون، هفتمین ارلِ وست‌لیک هستم. من «وظیفه» ندارم؛ املاک اجدادی و سرمایه‌هایی دارم که باید حفظ کنم و خویشاوندانی که انگار بلد نیستند اندازه جیبشان زندگی کنند.",
+
+            ["Duties? Mon cher, my duty is to look glamorous, entertain European society, and survive the suffocating boredom of provincial nobility. I am a patron of high art and fine champagne."]
+                = "وظیفه؟ مون شر، وظیفه من این است که باشکوه به نظر برسم، محافل اروپایی را گرم کنم و از ملال خفه‌کننده اشراف شهرستانی جان سالم به در ببرم. من حامی هنر والا و شامپاین نابم!",
+
+            ["I am a fellow of the Royal College of Surgeons, specializing in toxicology and internal pathology. I am staying at Meridian House while completing my treatise on poisonous alkaloid counter-agents."]
+                = "عضو کالج سلطنتی جراحان هستم با تخصص در سم‌شناسی و آسیب‌شناسی داخلی. در هتل مریدین اقامت دارم تا رساله‌ام درباره پادزهرهای آلکالوئیدهای سمی را به پایان برسانم.",
+
+            ["Senior investigative correspondent for the Daily Chronicle. I uncover corporate blackmail, political payoffs, and high-society scandals. And believe me, Meridian House is crawling with secrets."]
+                = "خبرنگار ارشد تحقیقی روزنامه دیلی کرونیکل. من اخاذی‌های شرکتی، رشوه‌های سیاسی و رسوایی‌های اشرافی را افشا می‌کنم. و باور کن، مریدین پر از رازهای کثیف است.",
+
+            // --- WITNESS OBSERVATIONS ---
+            ["Around 02:00, Manager Adler left his executive office in high agitation, clutching a leather ledger. And earlier, I noticed the brass tag for Suite 102 was missing from the key cabinet."]
+                = "حدود ساعت 02:00 مدیر آدلر با اضطراب شدید در حالی که دفترچه‌ای چرمی را به سینه چسبانده بود از دفترش بیرون آمد. و پیش‌تر دیدم برچسب برنجی سوئیت 102 از کمد کلیدها غیبش زده است.",
+
+            ["Keep this between us, Detective: Vivian Monroe was lurking near the elevator shaft taking notes. And Dr. Sterling looked terribly pale when he crossed the lobby—his hands were trembling as he asked for the time."]
+                = "بین خودمان بماند کارآگاه: ویویان مونرو کنار چاه آسانسور کمین کرده بود و یادداشت برمی‌داشت. و دکتر استرلینگ وقتی از لابی رد شد رنگش مثل گچ پریده بود؛ موقع پرسیدن ساعت دست‌هایش می‌لرزید!",
+
+            ["Otto, that greasy wrench-turner, was snooping near my kitchen service entrance smelling of coal smoke! And Madame Valerie complained that her champagne tasted 'bitter and metallic'—my cellar is spotless!"]
+                = "اتو، آن مکانیک روغنی، با بوی دود زغال‌سنگ کنار در سرویس آشپزخانه من سرک می‌کشید! و مادام والری شکایت کرد شامپاینش طعم تلخ و فلزی می‌دهد... در حالی که سرداب من بی‌نقص است!",
+
+            ["While dusting outside Suite 102, I smelled a strange scent—sweet French perfume mixed with something bitter, like crushed almonds. And the interconnecting door to Suite 104 had been unlocked from inside!"]
+                = "وقتی بیرون سوئیت 102 گردگیری می‌کردم بوی عجیبی حس کردم؛ عطر شیرین فرانسوی که با بوی تلخی شبیه بادام له شده قاطی بود! و درِ رابط سوئیت 104 هم از داخل باز شده بود!",
+
+            ["The freight lift was called to Floor 1 at 02:40 without my authorization. I heard the cable drum whine from the boiler room. Someone was moving between floors without using the grand staircase."]
+                = "آسانسور باربری ساعت 02:40 بدون اجازه من به طبقه اول فراخوانده شد. صدای زوزه قرقره کابل را از موتورخانه شنیدم. کسی بدون استفاده از پله‌های اصلی بین طبقات رفت‌وآمد می‌کرد.",
+
+            ["Lord Harrington was in a foul temper earlier—I overheard him in the card room shouting that he would disinherit Dr. Sterling. And Miss Monroe has been attempting to bribe staff for guest files."]
+                = "لرد هرینگتون زودتر به‌شدت عصبانی بود؛ از اتاق ورق شنیدم فریاد می‌زد دکتر استرلینگ را از ارث محروم می‌کند. و خانم مونرو هم سعی داشت برای گرفتن پرونده مهمانان به کارکنان رشوه بدهد.",
+
+            ["My nephew Alistair—Dr. Sterling—came to my suite demanding an advance on his inheritance to satisfy reckless debts. When I refused, he stormed out looking murderous. The man has lost all restraint."]
+                = "برادرزاده‌ام الیستر — همین دکتر استرلینگ — به سوئیتم آمد و برای پرداخت بدهی‌های بی‌پروایش پیش‌پرداخت ارثش را خواست. وقتی رد کردم، با نگاهی قاتلانه بیرون زد. این مرد دیگر هیچ کنترلی ندارد.",
+
+            ["Between us, chéri, Julian Adler has been sweating through his collars all week. I saw him stuffing thick envelopes into his coat. And Pierre has been having whispered meetings by the rear door."]
+                = "بین خودمان بماند شری، جولیان آدلر تمام هفته از استرس عرق می‌ریخت. دیدم پاکت‌های کلفتی را توی کتش چپاند. و پیر هم کنار در پشتی قرارهای پچ‌پچی مشکوکی داشته است.",
+
+            ["From a clinical perspective, several guests exhibited acute sympathetic nervous arousal tonight. Manager Adler's pupils were dilated and his carotid pulse was visibly elevated. Furthermore, I detected a faint odor of cyanide near the east corridor."]
+                = "از دیدگاه بالینی، چند مهمان امشب دچار برانگیختگی حاد عصبی بودند. مردمک‌های مدیر آدلر گشاد و نبض گردنش به‌وضوح بالا بود. علاوه بر این، نزدیک راهروی شرقی بوی خفیف سیانور حس کردم.",
+
+            ["Get your pencil out, Detective: Chef Marcel was in a shouting match with Adler near the scullery about withheld salaries. And at 02:15, someone slipped through the service door without turning on lights!"]
+                = "مدادت را دربیار کارآگاه: سرآشپز مارسل کنار شست‌وشوخانه سر حقوق‌های پرداخت‌نشده با آدلر دعوای لفظی شدیدی داشت. و ساعت 02:15 کسی بی‌آنکه چراغی روشن کند از در سرویس خزید تو!",
+
+            ["We have secured the crime scene perimeter. Examine the body and question all hotel guests and staff."]
+                = "محدوده صحنه جرم را کاملاً ایمن کرده‌ایم. جسد را بررسی کنید و از تمام مهمانان و کارکنان هتل بازجویی کنید.",
+
+            ["Forensic team is still processing trace evidence around the body."]
+                = "تیم پزشکی قانونی هنوز در حال بررسی آثار و بقایای اطراف جسد است.",
+
+            ["Doorway forensics indicate the killer used a hotel keycard to enter quietly without forcing the lock."]
+                = "آثار روی چارچوب در نشان می‌دهد قاتل از کارت کلید هتل استفاده کرده و بدون شکستن قفل، بی‌صدا وارد شده است.",
+
+            // --- EVIDENCE CONFRONTATIONS (SPECIFIC & GENERIC) ---
+            ["Let me examine that vial... Highly concentrated potassium cyanide in an almond vehicle. That is a lethal dose for three adult men. Such compounds require a licensed chemist's signature—or theft from a dispensary!"]
+                = "بگذارید آن شیشه را ببینم... سیانور پتاسیم بسیار غلیظ در پایه بادام. این مقدار سه مرد بالغ را از پا درمی‌آورد! چنین ترکیبی یا امضای داروساز مجاز می‌خواهد، یا از داروخانه دزدیده شده!",
+
+            ["A vial smelling of bitter almonds?! Heavens, get it away from me! My champagne tasted strange earlier—thank God I poured most of it into the fern on the terrace!"]
+                = "شیشه‌ای با بوی بادام تلخ؟! وای خدای من، آن را از من دور کنید! شامپاینم زودتر طعم عجیبی داشت... خدا را شکر بیشترش را پای گلدان تراس ریختم!",
+
+            ["Poison?! If anyone suggests that bitter almond filth came from my spice pantry, I will duel them! Bitter almond extract is kept under lock and key!"]
+                = "سم؟! اگر کسی جرات کند بگوید آن کثافت بادام تلخ از انبار ادویه من آمده، با او دوئل می‌کنم! عصاره بادام تلخ من همیشه زیر قفل و کلید است!",
+
+            ["Cyanide in an apothecary vial?! That did not come from my desk! Though... Madame Valerie did mention feeling unwell after her evening aperitif..."]
+                = "سیانور در شیشه دارویی؟! این از میز من نیامده! هرچند... مادام والری اشاره کرد بعد از نوشیدنی عصرش حالش ناخوش شده بود...",
+
+            ["A vial of lethal poison?! That is horrifying, Detective. Who would bring such deadly compounds into Meridian House?"]
+                = "یک شیشه سم مهلک؟! این وحشتناک است کارآگاه. چه کسی چنین ماده مرگباری را وارد هتل مریدین کرده؟",
+
+            ["Mon dieu! My 12-inch French meat cleaver! It vanished from my magnetic kitchen rack right after 10 o'clock! Tell me who touched my steel and I will skin them!"]
+                = "مون دیو! ساطور دوازده اینچی فرانسوی من! درست بعد از ساعت ده از پایه مغناطیسی آشپزخانه غیبش زد! بگویید چه کسی دست به تیغه من زده تا پوستش را بکنم!",
+
+            ["A culinary meat cleaver belongs in Chef Marcel's scullery, not among guests. Marcel is notoriously possessive of his cutlery."]
+                = "ساطور آشپزی جایش در آشپزخانه سرآشپز مارسل است، نه میان مهمانان. مارسل به حساسیت شدید روی چاقوهایش معروف است.",
+
+            ["A heavy kitchen cleaver with dark stains?! That clearly came from the hotel kitchen. Chef Marcel must know who touched it!"]
+                = "یک ساطور سنگین آشپزخانه با لکه‌های تیره؟! مسلماً از آشپزخانه هتل آمده. سرآشپز مارسل باید بداند چه کسی دست به آن زده!",
+
+            ["A Georgian brass candlestick? Good God, is that one of the heavy pieces from the dining table? It looks dented... Do not wave that near me!"]
+                = "شمعدان برنجی جرجی؟ خدای بزرگ، این یکی از همان شمعدان‌های سنگین میز غذاخوری است؟ انگار تو رفتگی دارد... آن را جلو صورت من تکان ندهید!",
+
+            ["Oh saints preserve us! That candlestick was on the dining sideboard earlier! Is... is that blood on the base?!"]
+                = "اوه پناه بر خدا! آن شمعدان زودتر روی بوفه تالار غذاخوری بود! آیا... آیا روی پایه‌اش خون است؟!",
+
+            ["A heavy brass candlestick... The blunt impact from such an object would be devastating."]
+                = "یک شمعدان برنجی سنگین... ضربه مستقیم با چنین شیئی واقعاً مرگبار و خردکننده خواهد بود.",
+
+            ["Ja, that's a 14-inch Stilsen wrench from my tool chest. What's it doing stained? Someone forced the padlock on my locker while I was at the boilers!"]
+                = "یا، آن آچار چهارده اینچی استیلسن از جعبه ابزار خودِ من است. چرا لکه‌دار شده؟ وقتی پای دیگ‌های بخار بودم کسی قفل کمدم را شکسته!",
+
+            ["A heavy mechanic's pipe wrench... That clearly originated from the basement utility workshop."]
+                = "یک آچار لوله سنگین مکانیکی... مشخص است که از کارگاه موتورخانه زیرزمین آورده شده.",
+
+            ["That is the master brass key! The tag was taken from my cubby board while I was inspecting the lobby! Whoever held this could enter any suite unhindered."]
+                = "این کلید مادر برنجی است! وقتی لابی را سرکشی می‌کردم، تگش را از تابلوی من برداشته‌اند! هرکس این را داشته می‌توانسته بی‌مانع وارد هر سوئیتی شود.",
+
+            ["That key! I saw it hanging on the board before dinner, but by midnight the hook was empty!"]
+                = "آن کلید! پیش از شام دیدم روی تابلو آویزان است، اما تا نیمه‌شب قلابش خالی شده بود!",
+
+            ["A room keycard... That proves the killer did not need to force the lock to enter the crime scene."]
+                = "کارت کلید اتاق... این ثابت می‌کند قاتل برای ورود به صحنه جرم نیازی به شکستن قفل نداشته است.",
+
+            ["Where did you get those documents?! That is private hotel business! You have no legal authorization to examine confidential accounting records!"]
+                = "این اسناد را از کجا آورده‌اید؟! این امور خصوصی هتل است! شما هیچ مجوز قانونی برای بررسی دفاتر محرمانه حسابداری ندارید!",
+
+            ["Mon dieu... That note! Someone was demanding five hundred pounds or threatened to ruin my reputation before Paris society!"]
+                = "مون دیو... آن یادداشت! کسی پانصد پوند می‌خواست و تهدید کرده بود آبرویم را در محافل پاریس می‌برد!",
+
+            ["My confidential testamentary draft! Yes, I intended to strike Alistair from my estate! That is my sovereign right as head of the family!"]
+                = "پیش‌نویس محرمانه وصیت‌نامه‌ام! بله، قصد داشتم نام الیستر را از ارث خط بزنم! به عنوان بزرگ خاندان، این حق مسلم من است!",
+
+            ["Bingo! That's the smoking gun! That typing matches the ribbon ink on the manager's office typewriter—I'd bet my front-page byline on it!"]
+                = "بینگو! خودِ مدرک جرم است! فونت تایپش دقیقاً با جوهر نوار ماشین تحریر دفتر مدیر می‌خواند؛ سر تیتر صفحه اولم رویش شرط می‌بندم!",
+
+            ["This document proves premeditation and a clear motive. The paper trail doesn't lie, Detective."]
+                = "این سند نشان از نقشه‌ای از پیش طراحی‌شده و انگیزه‌ای روشن دارد. ردپای کاغذی هرگز دروغ نمی‌گوید کارآگاه.",
+
+            ["Where did you uncover that?! I... I assure you that has a completely innocent explanation, Detective! Do not jump to baseless accusations!"]
+                = "این را از کجا پیدا کردید؟! من... به شما اطمینان می‌دهم توضیح کاملاً بی‌گناهی دارد کارآگاه! عجولانه اتهام بی‌اساس نزنید!",
+
+            // --- PARTNER ARTHUR FINCH (17 STUDIO LINES) ---
+            ["Right behind you, Chief. Lead the way — I'll keep an eye out as we check the rooms."]
+                = "پشت سرتان هستم رئیس. شما جلو بروید؛ هنگام بررسی اتاق‌ها حواسم کاملاً به اطراف هست.",
+
+            ["Understood, Chief. I'll hold position here and keep our case notes organized. Press H whenever you want my thoughts."]
+                = "بسیار خب رئیس. همین‌جا می‌مانم و یادداشت‌های پرونده را مرتب نگه می‌دارم. هر وقت نظرم را خواستید کلید H را بزنید.",
+
+            ["Start right here at the crime scene, Chief. Examine the victim's body and forensic markers with your magnifying glass, and get Inspector Vance's scene briefing before we fan out."]
+                = "از همین‌جا، از خودِ صحنه جرم شروع کنید رئیس. جسد مقتول و نشانگرهای پزشکی قانونی را با ذره‌بین بررسی کنید و پیش از جست‌وجوی هتل، گزارش بازرس ونس را بشنوید.",
+
+            ["We still need to trace the murder weapon, Chief. Think about where that type of item belongs in a grand hotel — kitchens, dining halls, utility basements, or private suites — and search carefully with your torch."]
+                = "هنوز باید رد سلاح قتل را پیدا کنیم رئیس. فکر کنید چنین وسیله‌ای در یک هتل بزرگ کجاست؛ آشپزخانه، تالار غذاخوری، موتورخانه یا سوئیت‌های خصوصی... با چراغ‌قوه با دقت بگردید.",
+
+            ["A murder at Meridian House always has a paper trail or a stolen key, Chief. Check reception, the executive office, and nearby suites for letters, ledgers, or missing keycards."]
+                = "قتل در هتل مریدین همیشه رد یک سند یا کلید دزدیده‌شده دارد رئیس. میز پذیرش، دفتر مدیریت و سوئیت‌های اطراف را برای نامه، دفتر حساب یا کارت کلید گمشده بررسی کنید.",
+
+            ["Physical clues only tell half the story, Chief. Question at least three guests or staff members about their midnight alibis, and watch closely for anyone whose timeline clashes with another witness."]
+                = "مدارک فیزیکی فقط نیمی از ماجرا را می‌گویند رئیس. دست‌کم از سه مهمان یا کارمند درباره حضورشان در نیمه‌شب بپرسید و ببینید روایت چه کسی با بقیه تناقض دارد.",
+
+            ["You've assembled solid pieces across every Cluedo pillar, Chief! Confront your top suspects with the evidence you found, then open your Case Dossier with Tab whenever you're ready to make the final accusation."]
+                = "در هر چهار رکن کلیدو سرنخ‌های محکمی جمع کرده‌اید رئیس! مدارک را جلوی مظنونان اصلی رو کنید و هر وقت آماده بودید با کلید Tab پرونده را باز کنید و اتهام نهایی را ثبت کنید.",
+
+            ["Our notebook is still blank, Chief! Examine the victim and talk to the officers at the scene first, then bring me back whatever clues you uncover and we'll piece the puzzle together."]
+                = "دفترچه‌مان هنوز خالی است رئیس! اول مقتول را معاینه کنید و با افسران صحنه صحبت کنید، بعد هر سرنخی یافتید بیاورید تا پازل را با هم بچینیم.",
+
+            ["Show me any piece of physical evidence you've collected, Chief, and I'll help you think through where it fits."]
+                = "هر مدرک فیزیکی که جمع کرده‌اید نشانم دهید رئیس تا با هم تحلیل کنیم کجای ماجرا قرار می‌گیرد.",
+
+            ["Concentrated alkaloid poison isn't something a casual traveler carries, Chief. Think about who has medical training, access to private drinks, or a reason to poison quietly without a struggle."]
+                = "سم آلکالوئید غلیظ چیزی نیست که هر مسافری همراه داشته باشد رئیس. فکر کنید چه کسی دانش پزشکی دارد، به نوشیدنی‌ها دسترسی دارد یا می‌خواسته بی‌سرصدا و بدون درگیری قتل را انجام دهد.",
+
+            ["A heavy butcher's cleaver points straight toward the hotel kitchen and service corridors, Chief. Confront Chef Marcel and ask who was lurking near the scullery around midnight."]
+                = "ساطور سنگین قصابی مستقیماً به آشپزخانه و راهروهای سرویس اشاره دارد رئیس. با سرآشپز مارسل روبه‌رو شوید و بپرسید نیمه‌شب چه کسی اطراف شست‌وشوخانه پرسه می‌زده.",
+
+            ["A solid Georgian brass candlestick from the dining rooms — a weapon of opportunity or sudden rage. Check who visited the dining hall or upper suites late tonight."]
+                = "شمعدان برنجی سنگین تالار غذاخوری... سلاحی دم‌دستی یا نشانه خشمی ناگهانی! بررسی کنید چه کسی دیروقت به تالار غذاخوری یا سوئیت‌های بالا سر زده.",
+
+            ["A heavy engineer's pipe wrench from the boiler workshop, Chief. Either Otto knows who broke into his tool locker, or someone used the service lift to carry it upstairs unnoticed."]
+                = "آچار لوله سنگین کارگاه موتورخانه است رئیس. یا اتو می‌داند چه کسی درِ کمد ابزارش را شکسته، یا کسی آن را بی‌صدا با آسانسور سرویس به طبقات بالا برده است.",
+
+            ["A hotel keycard changes everything, Chief — the killer didn't force the lock. Press Reception and Housekeeping on who had access to the key cabinet before midnight."]
+                = "کارت کلید هتل همه چیز را عوض می‌کند رئیس؛ قاتل قفل را نشکسته است! از بخش پذیرش و خانه‌داری بپرسید پیش از نیمه‌شب چه کسی به کمد کلیدها دسترسی داشته.",
+
+            ["Follow the money and the secrets, Chief! A document like this establishes real motive. Confront whoever is tied to those papers and watch how quickly their calm mask cracks."]
+                = "رد پول و رازها را بگیرید رئیس! چنین سندی انگیزه واقعی را ثابت می‌کند. هرکس به این اوراق ربط دارد را با آن روبه‌رو کنید و ببینید نقاب آرامشش چطور می‌شکند.",
+
+            ["That's a strong piece of physical evidence, Chief. Try presenting it during suspect interviews — guilty parties almost always slip up when you put hard proof under their nose."]
+                = "این مدرک فیزیکی بسیار محکمی است رئیس. هنگام بازجویی جلوی مظنونان رو کنید؛ قاتل واقعی وقتی مدرک قطعی می‌بیند تقریباً همیشه سوتی می‌دهد.",
+
+            ["Here is how we crack a Meridian House case cleanly, Chief: solve four questions — Culprit, Weapon, Crime Scene, and Motive. Press F for your brass torch in dark rooms, hold Right-Click for your magnifying glass, press K to knock on closed doors, and press Tab anytime to review clues and submit your final accusation."]
+                = "برای حل بی‌نقص پرونده مریدین چهار پرسش را روشن کنید رئیس: قاتل، سلاح، اتاق جرم و انگیزه. کلید F برای چراغ‌قوه، کلیک راست برای ذره‌بین، کلید K برای در زدن و کلید Tab برای باز کردن پرونده و ثبت اتهام نهایی.",
+
+            // --- TOASTS & HUD STATUS ---
+            ["CRIME SCENE SECURED"] = "صحنه جرم ایمن‌سازی شد",
+            ["Examine the body, question the officers on scene, and solve the case within 20 minutes."]
+                = "جسد را بررسی کنید، از مأموران بازجویی کنید و ظرف ۲۰ دقیقه پرونده را حل نمایید.",
+            ["NEW CASE BEGUN"] = "پرونده جدید آغاز شد",
+            ["A fresh investigation has commenced at Meridian House."] = "پرونده جنایی تازه‌ای در هتل مریدین آغاز شد.",
+            ["TESTIMONY RECORDED"] = "اظهارات ثبت شد",
+            ["LEAD ACQUIRED"] = "سرنخ جدید ثبت شد",
+            ["SUSPECT REACTION"] = "واکنش مظنون",
+            ["ELEVATOR ASCENDING"] = "حرکت آسانسور به بالا",
+            ["ELEVATOR DESCENDING"] = "حرکت آسانسور به پایین",
+            ["ELEVATOR ARRIVED"] = "آسانسور به مقصد رسید",
+            ["Grand Lobby"] = "لابی بزرگ"
+        };
+    }
+}
