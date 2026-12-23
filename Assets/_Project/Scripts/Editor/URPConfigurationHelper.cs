@@ -76,25 +76,53 @@ namespace TomorrowsCrime.EditorTools
 
         private static void EnsureSSAOFeature(UniversalRendererData rendererData)
         {
-            bool hasSSAO = false;
+            ScreenSpaceAmbientOcclusion ssao = null;
             foreach (var feature in rendererData.rendererFeatures)
             {
-                if (feature is ScreenSpaceAmbientOcclusion)
+                if (feature is ScreenSpaceAmbientOcclusion existing)
                 {
-                    hasSSAO = true;
+                    ssao = existing;
                     break;
                 }
             }
 
-            if (!hasSSAO)
+            if (ssao == null)
             {
-                var ssao = ScriptableObject.CreateInstance<ScreenSpaceAmbientOcclusion>();
+                ssao = ScriptableObject.CreateInstance<ScreenSpaceAmbientOcclusion>();
                 ssao.name = "ScreenSpaceAmbientOcclusion";
                 AssetDatabase.AddObjectToAsset(ssao, rendererData);
                 rendererData.rendererFeatures.Add(ssao);
-                rendererData.SetDirty();
                 Debug.Log("[URPConfiguration] Added ScreenSpaceAmbientOcclusion feature to forward renderer.");
             }
+
+            // Full-res crisp SSAO with accurate G-buffer normals for grounded AAA contact shadows
+            var rso = new SerializedObject(rendererData);
+            var accNorm = rso.FindProperty("m_AccurateGbufferNormals");
+            if (accNorm != null) accNorm.boolValue = true;
+            rso.ApplyModifiedPropertiesWithoutUndo();
+
+            var sso = new SerializedObject(ssao);
+            var mActive = sso.FindProperty("m_Active");
+            if (mActive != null) mActive.boolValue = true;
+            var settings = sso.FindProperty("m_Settings");
+            if (settings != null)
+            {
+                var ds = settings.FindPropertyRelative("Downsample");
+                if (ds != null) ds.boolValue = false;
+                var samples = settings.FindPropertyRelative("Samples");
+                if (samples != null) samples.intValue = 1; // Medium quality
+                var intensity = settings.FindPropertyRelative("Intensity");
+                if (intensity != null) intensity.floatValue = 0.78f;
+                var direct = settings.FindPropertyRelative("DirectLightingStrength");
+                if (direct != null) direct.floatValue = 0.18f;
+                var radius = settings.FindPropertyRelative("Radius");
+                if (radius != null) radius.floatValue = 0.36f;
+                var normSamples = settings.FindPropertyRelative("NormalSamples");
+                if (normSamples != null) normSamples.intValue = 1;
+            }
+            sso.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(ssao);
+            rendererData.SetDirty();
         }
 
         private static void ConfigurePipelineFidelity(UniversalRenderPipelineAsset asset)
@@ -125,23 +153,32 @@ namespace TomorrowsCrime.EditorTools
             var propSoftShadows = so.FindProperty("m_SoftShadowsSupported");
             if (propSoftShadows != null) propSoftShadows.boolValue = true;
 
-            // Additional Lights Shadows
+            // Additional Lights Shadows (High resolution for crisp interior lamps & chandeliers)
             var propAdditionalLightShadows = so.FindProperty("m_AdditionalLightShadowsSupported");
             if (propAdditionalLightShadows != null) propAdditionalLightShadows.boolValue = true;
 
             var propAddShadowRes = so.FindProperty("m_AdditionalLightsShadowmapResolution");
-            if (propAddShadowRes != null) propAddShadowRes.intValue = 2048;
+            if (propAddShadowRes != null) propAddShadowRes.intValue = 4096;
+
+            var propTierLow = so.FindProperty("m_AdditionalLightsShadowResolutionTierLow");
+            if (propTierLow != null) propTierLow.intValue = 512;
+
+            var propTierMed = so.FindProperty("m_AdditionalLightsShadowResolutionTierMedium");
+            if (propTierMed != null) propTierMed.intValue = 1024;
+
+            var propTierHigh = so.FindProperty("m_AdditionalLightsShadowResolutionTierHigh");
+            if (propTierHigh != null) propTierHigh.intValue = 2048;
 
             // Shadow Distance & Cascades
             var propShadowDistance = so.FindProperty("m_ShadowDistance");
-            if (propShadowDistance != null) propShadowDistance.floatValue = 50f;
+            if (propShadowDistance != null) propShadowDistance.floatValue = 45f;
 
             var propShadowCascades = so.FindProperty("m_ShadowCascadeCount");
             if (propShadowCascades != null) propShadowCascades.intValue = 4;
 
             // Soft Shadow High Quality
             var propSoftQuality = so.FindProperty("m_SoftShadowQuality");
-            if (propSoftQuality != null) propSoftQuality.intValue = 2;
+            if (propSoftQuality != null) propSoftQuality.intValue = 3; // High
 
             // Additional Lights Limit & Reflection Probes
             var propAddLimit = so.FindProperty("m_AdditionalLightsPerObjectLimit");
@@ -155,6 +192,9 @@ namespace TomorrowsCrime.EditorTools
 
             var propColorGrading = so.FindProperty("m_ColorGradingMode");
             if (propColorGrading != null) propColorGrading.intValue = 1; // HighDynamicRange
+
+            var propLutSize = so.FindProperty("m_ColorGradingLutSize");
+            if (propLutSize != null) propLutSize.intValue = 65;
 
             so.ApplyModifiedPropertiesWithoutUndo();
         }
@@ -187,38 +227,45 @@ namespace TomorrowsCrime.EditorTools
             var tonemapping = GetOrAddVolumeComponent<Tonemapping>(profile);
             tonemapping.mode.Override(TonemappingMode.ACES);
 
-            // 2. Bloom (Subtle warm tungsten bloom)
+            // 2. Bloom (Linear HDR calibrated with High Quality Bicubic Filtering: glow on chandeliers & brass accents only)
             var bloom = GetOrAddVolumeComponent<Bloom>(profile);
-            bloom.threshold.Override(0.85f);
-            bloom.intensity.Override(0.65f);
-            bloom.scatter.Override(0.70f);
-            bloom.tint.Override(new Color(1.0f, 0.92f, 0.80f));
+            bloom.active = true;
+            bloom.threshold.Override(1.18f);
+            bloom.intensity.Override(0.28f);
+            bloom.scatter.Override(0.62f);
+            bloom.highQualityFiltering.Override(true);
+            bloom.tint.Override(new Color(1.0f, 0.90f, 0.72f));
 
             // 3. Vignette (Cinematic mystery darkening at frame edges)
             var vignette = GetOrAddVolumeComponent<Vignette>(profile);
-            vignette.intensity.Override(0.24f);
-            vignette.smoothness.Override(0.35f);
-            vignette.color.Override(new Color(0.02f, 0.02f, 0.04f));
+            vignette.active = true;
+            vignette.intensity.Override(0.22f);
+            vignette.smoothness.Override(0.48f);
+            vignette.color.Override(new Color(0.02f, 0.03f, 0.06f));
 
-            // 4. Color Adjustments (Rich film contrast and subtle saturation)
+            // 4. Color Adjustments (Rich film contrast and calibrated saturation for Linear HDR)
             var colorAdjustments = GetOrAddVolumeComponent<ColorAdjustments>(profile);
-            colorAdjustments.contrast.Override(16f);
-            colorAdjustments.saturation.Override(6f);
-            colorAdjustments.postExposure.Override(0.12f);
+            colorAdjustments.active = true;
+            colorAdjustments.contrast.Override(13f);
+            colorAdjustments.saturation.Override(9f);
+            colorAdjustments.postExposure.Override(0.16f);
 
-            // 5. White Balance (Warm inviting hotel interior)
+            // 5. White Balance (Warm inviting hotel interior against cool midnight shadows)
             var whiteBalance = GetOrAddVolumeComponent<WhiteBalance>(profile);
+            whiteBalance.active = true;
             whiteBalance.temperature.Override(6f);
-            whiteBalance.tint.Override(1.5f);
+            whiteBalance.tint.Override(1.0f);
 
-            // 6. Film Grain (Analog noir texture)
+            // 6. Film Grain (Subtle analog noir texture)
             var grain = GetOrAddVolumeComponent<FilmGrain>(profile);
-            grain.type.Override(FilmGrainLookup.Medium1);
-            grain.intensity.Override(0.09f);
+            grain.active = true;
+            grain.type.Override(FilmGrainLookup.Thin1);
+            grain.intensity.Override(0.04f);
 
-            // 7. Motion Blur (Cinematic camera motion fluidity)
+            // 7. Motion Blur (Gentle cinematic camera motion fluidity)
             var motionBlur = GetOrAddVolumeComponent<MotionBlur>(profile);
-            motionBlur.intensity.Override(0.20f);
+            motionBlur.active = true;
+            motionBlur.intensity.Override(0.08f);
 
             EditorUtility.SetDirty(profile);
             AssetDatabase.SaveAssets();

@@ -428,7 +428,7 @@ namespace TomorrowsCrime.EditorTools
             cameraGo.transform.localRotation = Quaternion.identity;
 
             var cam = cameraGo.AddComponent<Camera>();
-            cam.nearClipPlane = 0.05f;
+            cam.nearClipPlane = 0.10f;
             cameraGo.AddComponent<AudioListener>();
 
             // Enable URP Post-Processing on Main Camera
@@ -454,7 +454,9 @@ namespace TomorrowsCrime.EditorTools
             simSystemsGo.AddComponent<NotebookUIController>();
             simSystemsGo.AddComponent<TomorrowsCrime.Audio.AudioManager>();
             simSystemsGo.AddComponent<TomorrowsCrime.Investigation.CaseAccusationService>();
-            simSystemsGo.AddComponent<TomorrowsCrime.Procedural.Core.GameSessionManager>();
+            var sessionMgr = simSystemsGo.AddComponent<TomorrowsCrime.Procedural.Core.GameSessionManager>();
+            sessionMgr.SetBakedMaterials(mats);
+            EditorUtility.SetDirty(sessionMgr);
 
             var soScenario = new SerializedObject(scenarioController);
             soScenario.FindProperty("retrieveKeyTime").floatValue = 30.0f;

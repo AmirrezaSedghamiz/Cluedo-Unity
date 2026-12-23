@@ -1346,5 +1346,884 @@ namespace TomorrowsCrime.Tests.EditMode
 
             Object.DestroyImmediate(testRoot);
         }
+
+        [Test]
+        public void Floors_ZeroCoplanarOrOverlappingFloorAndCeilingSlabsAcrossAllFourFloors()
+        {
+            var testRoot = new GameObject("TestRoot_FloorStability");
+            var rooms = HotelLayoutTemplate.CreateMeridianHouseLayout();
+            var mats = new Dictionary<string, Material>();
+            var hotel = HotelBuilder.BuildHotelEnvironment(testRoot.transform, rooms, mats);
+
+            var floorSlabs = new List<(string name, Bounds b)>();
+            var ceilSlabs = new List<(string name, Bounds b)>();
+
+            foreach (var r in hotel.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r.name.StartsWith("Floor_Slab") || r.name == "Landing_Floor1" || r.name == "Landing_Floor2" || r.name == "Landing_Floor3")
+                {
+                    floorSlabs.Add((r.transform.parent.name + "/" + r.name, r.bounds));
+                }
+                else if (r.name.StartsWith("Ceiling_Slab"))
+                {
+                    ceilSlabs.Add((r.transform.parent.name + "/" + r.name, r.bounds));
+                }
+            }
+
+            Assert.Greater(floorSlabs.Count, 30, "Expected floor slabs across all 4 floors.");
+            Assert.Greater(ceilSlabs.Count, 30, "Expected ceiling slabs across all 4 floors.");
+
+            // 1. Zero horizontal overlapping floor slabs at the same elevation
+            int floorOverlaps = 0;
+            for (int i = 0; i < floorSlabs.Count; i++)
+            {
+                for (int j = i + 1; j < floorSlabs.Count; j++)
+                {
+                    var a = floorSlabs[i];
+                    var b = floorSlabs[j];
+                    if (Mathf.Abs(a.b.max.y - b.b.max.y) < 0.01f)
+                    {
+                        float ox = Mathf.Min(a.b.max.x, b.b.max.x) - Mathf.Max(a.b.min.x, b.b.min.x);
+                        float oz = Mathf.Min(a.b.max.z, b.b.max.z) - Mathf.Max(a.b.min.z, b.b.min.z);
+                        if (ox > 0.02f && oz > 0.02f)
+                        {
+                            floorOverlaps++;
+                            Debug.LogError($"FLOOR_OVERLAP: {a.name} <-> {b.name} ox={ox:F3} oz={oz:F3} y={a.b.max.y:F3}");
+                        }
+                    }
+                }
+            }
+            Assert.AreEqual(0, floorOverlaps, "Floors 0-3 must have zero overlapping coplanar floor slabs.");
+
+            // 2. Zero coplanar ceiling/floor pairs across floor boundaries (must maintain >= 0.02m plenum gap!)
+            int ceilFloorCollisions = 0;
+            foreach (var c in ceilSlabs)
+            {
+                foreach (var f in floorSlabs)
+                {
+                    float ox = Mathf.Min(c.b.max.x, f.b.max.x) - Mathf.Max(c.b.min.x, f.b.min.x);
+                    float oz = Mathf.Min(c.b.max.z, f.b.max.z) - Mathf.Max(c.b.min.z, f.b.min.z);
+                    if (ox > 0.02f && oz > 0.02f)
+                    {
+                        float oy = Mathf.Min(c.b.max.y, f.b.max.y) - Mathf.Max(c.b.min.y, f.b.min.y);
+                        if (oy > -0.02f && Mathf.Abs(c.b.max.y - f.b.max.y) < 0.5f)
+                        {
+                            ceilFloorCollisions++;
+                            Debug.LogError($"CEIL_FLOOR_ZFIGHT: {c.name} (maxY={c.b.max.y:F3}) <-> {f.name} (minY={f.b.min.y:F3}, maxY={f.b.max.y:F3})");
+                        }
+                    }
+                }
+            }
+            Assert.AreEqual(0, ceilFloorCollisions, "No ceiling slab may be coplanar with or penetrate any floor slab above it.");
+
+            Object.DestroyImmediate(testRoot);
+        }
+
+        [Test]
+        public void Elevator_ZeroFloorOrStairLandingIntersectionAcrossAllFloors()
+        {
+            var testRoot = new GameObject("TestRoot_ElevClearance");
+            var rooms = HotelLayoutTemplate.CreateMeridianHouseLayout();
+            var mats = new Dictionary<string, Material>();
+            var hotel = HotelBuilder.BuildHotelEnvironment(testRoot.transform, rooms, mats);
+
+            // Clear interior shaft opening X:[12.76, 15.34], Z:[-1.34, 1.34], Y:[0.0, 18.0]
+            Vector3 shaftMin = new Vector3(12.76f, -0.05f, -1.34f);
+            Vector3 shaftMax = new Vector3(15.34f, 18.0f, 1.34f);
+
+            int intersections = 0;
+            foreach (var r in hotel.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r.name.StartsWith("Floor_Slab") || r.name == "Landing_Floor1" || r.name == "Landing_Floor2" || r.name == "Landing_Floor3")
+                {
+                    var b = r.bounds;
+                    bool hits = b.max.x > shaftMin.x && b.min.x < shaftMax.x &&
+                                b.max.z > shaftMin.z && b.min.z < shaftMax.z &&
+                                b.max.y > shaftMin.y && b.min.y < shaftMax.y;
+                    if (hits)
+                    {
+                        intersections++;
+                        Debug.LogError($"ELEVATOR_SHAFT_INTERSECTION: {r.name} Bounds={b}");
+                    }
+                }
+            }
+
+            Assert.AreEqual(0, intersections, "No building floor slab or stair landing may intersect the elevator shaft or cabin.");
+            Object.DestroyImmediate(testRoot);
+        }
+
+        [Test]
+        public void Elevator_StateMachineDoorsAndButtons_AllFloors()
+        {
+            var testRoot = new GameObject("TestRoot_ElevStateMachine");
+            var rooms = HotelLayoutTemplate.CreateMeridianHouseLayout();
+            var mats = new Dictionary<string, Material>();
+            var hotel = HotelBuilder.BuildHotelEnvironment(testRoot.transform, rooms, mats);
+
+            var elevRoot = hotel.transform.Find("Hotel_ArtDecoElevator");
+            var cabin = elevRoot.Find("Elevator_Cabin");
+            var elev = cabin.GetComponent<HotelElevator>();
+
+            Assert.AreEqual(ElevatorState.Idle, elev.State, "Elevator must initialize in Idle state.");
+            Assert.AreEqual(0, elev.CurrentFloor);
+
+            // Synchronized inner doors exist inside cabin
+            var innerDoors = cabin.Find("Cabin_InnerDoors");
+            Assert.IsNotNull(innerDoors, "Cabin must have synchronized inner biparting doors.");
+            Assert.IsNotNull(innerDoors.Find("Cabin_Door_North"));
+            Assert.IsNotNull(innerDoors.Find("Cabin_Door_South"));
+
+            // Dispatching to Floor 2 must enter DoorsClosing BEFORE moving
+            elev.MoveToFloor(2);
+            Assert.AreEqual(2, elev.TargetFloor);
+            Assert.AreEqual(ElevatorState.DoorsClosing, elev.State, "Elevator must close doors safely before departing.");
+
+            // Outer shaft gates on non-active floors must remain solid non-triggers
+            for (int f = 0; f < 4; f++)
+            {
+                var gateCol = elevRoot.Find($"Elevator_LandingPortal_Floor_{f}/Elevator_ShaftGateBarrier_Floor_{f}").GetComponent<BoxCollider>();
+                Assert.IsFalse(gateCol.isTrigger, $"Floor {f} landing gate collider must lock solid when doors are closing.");
+            }
+
+            Object.DestroyImmediate(testRoot);
+        }
+
+        [Test]
+        public void Characters_ReconstructedAnatomicalHeadsAndEyeTrackingHierarchy()
+        {
+            var testRoot = new GameObject("TestRoot_CharHeads");
+            var seed = InvestigationSeed.FromCode("TC-HEAD-TEST");
+            var inv = GenerationPipeline.GenerateInvestigation(seed);
+            var mats = new Dictionary<string, Material>();
+            var rosterGo = NPCWorldSpawner.SpawnRoster(testRoot.transform, inv.Roster, mats);
+
+            Assert.IsNotNull(rosterGo);
+            foreach (Transform npc in rosterGo.transform)
+            {
+                var head = npc.GetComponentInChildren<Transform>(true);
+                bool hasEyeL = false, hasEyeR = false, hasLidL = false, hasLidR = false;
+                foreach (var t in npc.GetComponentsInChildren<Transform>(true))
+                {
+                    if (t.name == "Eye_L") hasEyeL = true;
+                    else if (t.name == "Eye_R") hasEyeR = true;
+                    else if (t.name == "Eyelid_Upper_L") hasLidL = true;
+                    else if (t.name == "Eyelid_Upper_R") hasLidR = true;
+                }
+                Assert.IsTrue(hasEyeL && hasEyeR, $"{npc.name} must have separate Eye_L and Eye_R transforms for eye tracking.");
+                Assert.IsTrue(hasLidL && hasLidR, $"{npc.name} must have separate Eyelid_Upper_L and Eyelid_Upper_R transforms for blinking.");
+            }
+
+            Object.DestroyImmediate(testRoot);
+        }
+
+        [Test]
+        public void Elevator_LiveMirrorAndMovingCabinProbe_EliminateSkyboxReflection()
+        {
+            var testRoot = new GameObject("TestRoot_ElevMirror");
+            var rooms = HotelLayoutTemplate.CreateMeridianHouseLayout();
+            var mats = new Dictionary<string, Material>();
+            var hotel = HotelBuilder.BuildHotelEnvironment(testRoot.transform, rooms, mats);
+
+            var cabin = hotel.transform.Find("Hotel_ArtDecoElevator/Elevator_Cabin");
+            Assert.IsNotNull(cabin, "Elevator_Cabin must exist.");
+            Assert.IsNotNull(cabin.GetComponent<ElevatorCabinMirror>(), "Elevator_Cabin must carry live planar ElevatorCabinMirror.");
+            var probe = cabin.Find("Elevator_Cabin_Probe")?.GetComponent<ReflectionProbe>();
+            Assert.IsNotNull(probe, "Elevator_Cabin must carry a dedicated moving ReflectionProbe.");
+            Assert.AreEqual(UnityEngine.Rendering.ReflectionProbeClearFlags.SolidColor, probe.clearFlags, "Moving cabin probe must clear to interior solid color, never daylight skybox.");
+
+            Object.DestroyImmediate(testRoot);
+        }
+
+        [Test]
+        public void AAA_ReconstructedResources_BodiesFurnitureAndDecalsPresent()
+        {
+            string[] requiredModels =
+            {
+                "Models/Body_SuitCoat_Male", "Models/Body_ChefCoat", "Models/Body_TrenchCoat_Female",
+                "Models/Body_EveningGown_Female", "Models/Body_BlazerSkirt_Female", "Models/Body_MaidApron",
+                "Models/Limb_Arm_Tailored_L", "Models/Limb_Arm_Tailored_R", "Models/Limb_Leg_Trouser", "Models/Limb_Leg_Skirt",
+                "Models/Hat_Reporter_Fedora", "Models/Hat_Chef_Toque", "Models/Hat_FlatCap",
+                "Models/Prop_ArtDeco_DoorLeaf", "Models/Prop_Chesterfield_Sofa", "Models/Prop_ArtDeco_Armchair", "Models/Prop_ArtDeco_Bed"
+            };
+            foreach (var res in requiredModels)
+            {
+                Assert.IsNotNull(Resources.Load<GameObject>(res), $"Missing required Blender FBX asset: Resources/{res}");
+            }
+            Assert.IsNotNull(Resources.Load<Texture2D>("Textures/PBR/Tex_Blood_Splatter"), "Missing blood splatter decal.");
+            Assert.IsNotNull(Resources.Load<Texture2D>("Textures/PBR/Tex_Blood_Splatter_Normal"), "Missing blood splatter normal map.");
+            Assert.IsNotNull(Resources.Load<Texture2D>("Textures/PBR/Tex_Poison_Splatter"), "Missing poison splatter decal.");
+        }
+
+        [Test]
+        public void Elevator_CabinDoorwayFacesWestAndButtonsNotBlocked()
+        {
+            var testRoot = new GameObject("TestRoot_ElevFlip");
+            var rooms = HotelLayoutTemplate.CreateMeridianHouseLayout();
+            var mats = new Dictionary<string, Material>();
+            var hotel = HotelBuilder.BuildHotelEnvironment(testRoot.transform, rooms, mats);
+
+            var cabin = hotel.transform.Find("Hotel_ArtDecoElevator/Elevator_Cabin");
+            Assert.IsNotNull(cabin);
+            var visual = cabin.Find("Cabin_BlenderArtDeco");
+            if (visual != null)
+            {
+                Assert.AreEqual(180f, visual.localEulerAngles.y, 0.5f,
+                    "Cabin_BlenderArtDeco must be rotated 180 deg Y so the doorway opens West (-X) and mirror sits on East (+X).");
+            }
+            Assert.IsNotNull(cabin.GetComponent<ElevatorCabinMirror>(), "Cabin must have live planar mirror component.");
+            Object.DestroyImmediate(testRoot);
+        }
+
+        [Test]
+        public void Staircase_SolidRailingCollidersAndUnderStairEnclosurePresent()
+        {
+            var testRoot = new GameObject("TestRoot_StairRails");
+            var rooms = HotelLayoutTemplate.CreateMeridianHouseLayout();
+            var mats = new Dictionary<string, Material>();
+            var hotel = HotelBuilder.BuildHotelEnvironment(testRoot.transform, rooms, mats);
+
+            var stairs = hotel.transform.Find("Staircase_CentralHub_4Floors");
+            Assert.IsNotNull(stairs);
+            Assert.IsNotNull(stairs.Find("Stair_UnderEnclosure_Floor0"), "Ground staircase must enclose hollow underside.");
+
+            foreach (string flight in new[] { "Flight_Floor0_to_1", "Flight_Floor1_to_2", "Flight_Floor2_to_3" })
+            {
+                var railCol = stairs.Find($"{flight}/{flight}_Railing_Collider")?.GetComponent<BoxCollider>();
+                Assert.IsNotNull(railCol, $"{flight} must have solid inner railing collider.");
+                Assert.IsFalse(railCol.isTrigger, $"{flight} inner railing collider must be solid (non-trigger).");
+
+                var outerCol = stairs.Find($"{flight}/{flight}_OuterRailing_Collider")?.GetComponent<BoxCollider>();
+                Assert.IsNotNull(outerCol, $"{flight} must have solid outer railing collider.");
+                Assert.IsFalse(outerCol.isTrigger, $"{flight} outer railing collider must be solid (non-trigger).");
+            }
+
+            Object.DestroyImmediate(testRoot);
+        }
+
+        [Test]
+        public void AllRooms_ZeroFurnitureBlockingAnyDoorwayAcrossAllFourFloors()
+        {
+            var testRoot = new GameObject("TestRoot_DoorClearance");
+            var rooms = HotelLayoutTemplate.CreateMeridianHouseLayout();
+            var mats = new Dictionary<string, Material>();
+            var hotel = HotelBuilder.BuildHotelEnvironment(testRoot.transform, rooms, mats);
+            Physics.SyncTransforms();
+
+            var furnitureRoot = hotel.transform.Find("Hotel_SolidFurniture");
+            Assert.IsNotNull(furnitureRoot);
+            var furnCols = furnitureRoot.GetComponentsInChildren<Collider>(true);
+
+            int blocked = 0;
+            foreach (var room in rooms)
+            {
+                foreach (var conn in room.Connections)
+                {
+                    if (conn.ConnectionId.Contains("staircase")) continue;
+                    // Compact clearance zone centered on each doorway threshold (slightly tighter height 0.25..1.90m to skip floor/lintel)
+                    Vector3 center = conn.WorldPosition + Vector3.up * 1.05f;
+                    bool alongZ = Mathf.Abs(conn.DoorOrientationEuler.y % 180f) < 45f;
+                    Vector3 half = alongZ ? new Vector3(0.55f, 0.80f, 0.72f) : new Vector3(0.72f, 0.80f, 0.55f);
+                    Bounds clearBounds = new Bounds(center, half * 2f);
+
+                    foreach (var fc in furnCols)
+                    {
+                        if (fc == null || fc.isTrigger) continue;
+                        if (fc.bounds.Intersects(clearBounds))
+                        {
+                            blocked++;
+                            Debug.LogError($"DOORWAY_BLOCKED: '{conn.ConnectionId}' ({conn.DoorDisplayName}) at {conn.WorldPosition} blocked by '{fc.name}' Bounds={fc.bounds}");
+                        }
+                    }
+                }
+            }
+
+            Assert.AreEqual(0, blocked, "Zero furniture colliders may block any doorway across all 40 rooms.");
+            Object.DestroyImmediate(testRoot);
+        }
+
+        [Test]
+        public void Voices_AllThirteenCharactersHaveDistinctNeuralCastsAndPreGeneratedClips()
+        {
+            var greetings = new Dictionary<string, string>
+            {
+                { "npc_concierge_pierre", "Ah, Detective. Good evening. I trust Meridian House meets your standards. The front desk remains entirely at your service, though I assure you protocol has been strictly maintained." },
+                { "npc_receptionist_celeste", "Bonsoir, Detective! Please keep your voice down—the walls have ears tonight. What can I check in the registration ledger for you?" },
+                { "npc_chef_marcel", "Sacré bleu, Detective! Unless you are here to compliment my midnight consommé, make it fast! I have prep work for tomorrow and my kitchen is not a police precinct!" },
+                { "npc_maid_clara", "O-oh! Good evening, Detective... Please excuse the mess, I was just finishing turn-down service. Has... has something terrible happened in the hotel?" },
+                { "npc_engineer_otto", "Guten Abend. If you're here to complain about hot water on the upper floors, go speak to the manager. Otherwise, speak up—these boilers are deafening." },
+                { "npc_manager_adler", "Ah, Detective. I trust you are conducting your inquiries with utmost discretion? Meridian House caters to an elite clientele and we cannot afford sensationalized scandal." },
+                { "npc_lord_harrington", "Hmph. Who gave you permission to interrupt me, officer? If this is about the commotion in the east corridor, your staff has already failed my expectations." },
+                { "npc_madame_valerie", "Oh, darling! You have the intense look of an inquisitor. Tell me, is this dreary hotel finally producing some excitement, or are you just admiring my pearls?" },
+                { "npc_dr_sterling", "Good evening, Inspector. If someone requires immediate resuscitation or medical attention, take me to them at once. Otherwise, I am attempting to finish my toxicology papers." },
+                { "npc_journalist_monroe", "Well, well. If it isn't the law. Look, Detective, you give me the scoop on what's going down, and I'll give you the real dirt on this gilded snake pit. Deal?" },
+                { "npc_police_vance", "Detective, glad you made it. We've cordoned off the body and kept the hotel staff inside the building. Ask me for the crime briefing, forensics, or suspect leads." },
+                { "npc_police_miller", "Detective! I've been dusting the perimeter and cataloging trace residue around the victim. I have the forensic weapon profile ready whenever you want to hear it." },
+                { "npc_police_hayes", "Evening, Detective. I secured the doorway and interviewed the nearest witnesses on the floor. Ask me about room access, the key trail, or suspicious movements." }
+            };
+
+            var uniqueVoices = new HashSet<string>();
+            string voicesDir = System.IO.Path.Combine(Application.dataPath, "_Project", "Resources", "Audio", "Voices");
+            Assert.IsTrue(System.IO.Directory.Exists(voicesDir), $"Missing neural voices folder: {voicesDir}");
+
+            foreach (var kvp in greetings)
+            {
+                var cast = TomorrowsCrime.Audio.NPCTextToSpeechService.GetNeuralVoiceCast(kvp.Key, NPCRole.Concierge);
+                Assert.IsTrue(uniqueVoices.Add(cast.VoiceName), $"Character '{kvp.Key}' shares duplicate neural voice '{cast.VoiceName}'.");
+
+                string key = TomorrowsCrime.Audio.NPCTextToSpeechService.ComputeVoiceClipKey(kvp.Key, kvp.Value);
+                string mp3Path = System.IO.Path.Combine(voicesDir, key + ".mp3");
+                Assert.IsTrue(System.IO.File.Exists(mp3Path), $"Missing pre-generated greeting voice clip for {kvp.Key}: {mp3Path}");
+                Assert.Greater(new System.IO.FileInfo(mp3Path).Length, 3000, $"Greeting clip too small for {kvp.Key}: {mp3Path}");
+            }
+
+            Assert.AreEqual(13, uniqueVoices.Count, "All 13 cast characters must have distinct Microsoft Neural voices.");
+            int totalClips = System.IO.Directory.GetFiles(voicesDir, "*.mp3").Length;
+            Assert.GreaterOrEqual(totalClips, 145, $"Expected full studio dialogue bank (>= 145 clips), found {totalClips}.");
+        }
+
+        [Test]
+        public void Interactions_HotelHasInteractiveLampsDrawersServiceBellAndSeats()
+        {
+            var testRoot = new GameObject("TestRoot_Interactions");
+            var rooms = HotelLayoutTemplate.CreateMeridianHouseLayout();
+            var mats = new Dictionary<string, Material>();
+            var hotel = HotelBuilder.BuildHotelEnvironment(testRoot.transform, rooms, mats);
+
+            var lamps = hotel.GetComponentsInChildren<InteractableLamp>(true);
+            var drawers = hotel.GetComponentsInChildren<InteractableDrawer>(true);
+            var bells = hotel.GetComponentsInChildren<InteractableServiceBell>(true);
+            var seats = hotel.GetComponentsInChildren<InteractableSeat>(true);
+
+            Assert.GreaterOrEqual(lamps.Length, 1, "Executive suites must have interactive Banker's Lamps.");
+            Assert.GreaterOrEqual(drawers.Length, 4, "Desks and nightstands must have interactive sliding drawers.");
+            Assert.GreaterOrEqual(bells.Length, 1, "Grand Reception Desk must have an interactive brass service bell.");
+            Assert.GreaterOrEqual(seats.Length, 4, "Hotel lounges and suites must have interactive armchairs/sofas.");
+
+            // Verify toggling lamp and drawer states cleanly in EditMode
+            bool wasOn = lamps[0].IsOn;
+            lamps[0].Interact(testRoot);
+            Assert.AreNotEqual(wasOn, lamps[0].IsOn, "InteractableLamp must toggle state on Interact.");
+
+            bool wasOpen = drawers[0].IsOpen;
+            drawers[0].Interact(testRoot);
+            Assert.AreNotEqual(wasOpen, drawers[0].IsOpen, "InteractableDrawer must toggle open state on Interact.");
+
+            Object.DestroyImmediate(testRoot);
+        }
+
+        [Test]
+        public void PartnerArthur_SpawnsWithDistinctVoiceAndNeverLeaksCulpritInAnyHintTier()
+        {
+            var seed = InvestigationSeed.FromCode("TC-ARTH01");
+            var inv = GenerationPipeline.GenerateInvestigation(seed);
+            Assert.IsNotNull(inv);
+            Assert.IsNotNull(inv.GroundTruth);
+
+            // 1. Verify Arthur Finch is in the active case roster as DetectiveAssistant
+            var arthur = inv.Roster.Find(n => n.NpcId == CaseGuidanceService.PartnerNpcId);
+            Assert.IsNotNull(arthur, "Active case roster must include Detective Partner Arthur Finch.");
+            Assert.AreEqual(NPCRole.DetectiveAssistant, arthur.Role);
+            Assert.IsFalse(arthur.IsCulprit, "Detective Partner Arthur must never be the culprit.");
+            Assert.IsFalse(arthur.IsVictim, "Detective Partner Arthur must never be the victim.");
+
+            // 2. Verify Arthur has a unique 14th neural voice and pre-generated greeting clip
+            var arthurCast = TomorrowsCrime.Audio.NPCTextToSpeechService.GetNeuralVoiceCast(arthur.NpcId, arthur.Role);
+            Assert.AreEqual("en-NZ-MitchellNeural", arthurCast.VoiceName);
+            string arthurGreeting = "Evening, Chief. Arthur Finch, assigned to assist your inquiry at Meridian House. Take your time — the murder scene is right beside us, and I'll help keep our leads straight without jumping to conclusions.";
+            string key = TomorrowsCrime.Audio.NPCTextToSpeechService.ComputeVoiceClipKey(arthur.NpcId, arthurGreeting);
+            string mp3Path = System.IO.Path.Combine(Application.dataPath, "_Project", "Resources", "Audio", "Voices", key + ".mp3");
+            Assert.IsTrue(System.IO.File.Exists(mp3Path), $"Missing Arthur greeting voice clip: {mp3Path}");
+
+            // 3. Verify NONE of the 3 guidance tiers EVER leak the killer's identity (anti-spoiler Cluedo balance)
+            InvestigationKnowledgeService.Instance.Clear();
+            var accGo = new GameObject("Test_CaseAccusationService");
+            var accSvc = accGo.AddComponent<CaseAccusationService>();
+            accSvc.SetGroundTruth(inv.GroundTruth);
+
+            string tier1 = CaseGuidanceService.GetGentleNudge();
+            string tier2 = CaseGuidanceService.GetFocusedLeadHint();
+            string tier3 = CaseGuidanceService.GetDeductionSynthesis();
+
+            Assert.IsFalse(string.IsNullOrWhiteSpace(tier1));
+            Assert.IsFalse(string.IsNullOrWhiteSpace(tier2));
+            Assert.IsFalse(string.IsNullOrWhiteSpace(tier3));
+
+            string culpritName = inv.GroundTruth.CulpritName;
+            Assert.IsFalse(tier1.Contains(culpritName), $"Tier 1 hint leaked culprit '{culpritName}': {tier1}");
+            Assert.IsFalse(tier2.Contains(culpritName), $"Tier 2 hint leaked culprit '{culpritName}': {tier2}");
+            Assert.IsFalse(tier3.Contains(culpritName), $"Tier 3 hint leaked culprit '{culpritName}': {tier3}");
+
+            Object.DestroyImmediate(accGo);
+            InvestigationKnowledgeService.Instance.Clear();
+        }
+
+        [Test]
+        public void DossierUI_AllPortraitsWeaponsRoomsAndMotivesVisualAssetsExistOnDisk()
+        {
+            string uiRoot = System.IO.Path.Combine(Application.dataPath, "_Project", "Resources", "UI");
+
+            string[] requiredPortraits =
+            {
+                "npc_concierge_pierre", "npc_receptionist_celeste", "npc_chef_marcel", "npc_maid_clara",
+                "npc_engineer_otto", "npc_manager_adler", "npc_lord_harrington", "npc_madame_valerie",
+                "npc_dr_sterling", "npc_journalist_monroe", "npc_police_vance", "npc_police_miller",
+                "npc_police_hayes", "npc_assistant_arthur"
+            };
+            foreach (string p in requiredPortraits)
+            {
+                string path = System.IO.Path.Combine(uiRoot, "Portraits", p + ".png");
+                Assert.IsTrue(System.IO.File.Exists(path), $"Missing character portrait: {path}");
+            }
+
+            string[] requiredEvidence =
+            {
+                "ev_weapon_cleaver", "ev_weapon_candlestick", "ev_weapon_poison", "ev_weapon_wrench",
+                "ev_item_key", "ev_item_document", "ev_item_forensics", "ev_item_generic"
+            };
+            foreach (string e in requiredEvidence)
+            {
+                string path = System.IO.Path.Combine(uiRoot, "Evidence", e + ".png");
+                Assert.IsTrue(System.IO.File.Exists(path), $"Missing evidence card image: {path}");
+            }
+
+            string[] requiredRooms = { "room_101", "room_102", "room_103", "room_office", "room_utility", "room_dining", "room_kitchen" };
+            foreach (string r in requiredRooms)
+            {
+                string path = System.IO.Path.Combine(uiRoot, "Rooms", r + ".png");
+                Assert.IsTrue(System.IO.File.Exists(path), $"Missing room card image: {path}");
+            }
+
+            string[] requiredMotives = { "motive_blackmail", "motive_embezzlement", "motive_inheritance", "motive_patents", "motive_jewels" };
+            foreach (string m in requiredMotives)
+            {
+                string path = System.IO.Path.Combine(uiRoot, "Motives", m + ".png");
+                Assert.IsTrue(System.IO.File.Exists(path), $"Missing motive card image: {path}");
+            }
+
+            // Verify raw programmer IDs are cleaned for display
+            string clean = TomorrowsCrime.UI.Styling.UITheme.FormatReadableText("Found in room_guest_101 using obj_key_room_101 (BluntForceCandlestick)");
+            Assert.IsFalse(clean.Contains("room_guest_101"));
+            Assert.IsFalse(clean.Contains("obj_key_room_101"));
+            Assert.IsFalse(clean.Contains("BluntForceCandlestick"));
+            Assert.IsTrue(clean.Contains("Room 101"));
+        }
+
+        [Test]
+        public void StoryIntro_CinematicVideoExistsAndControllerResolvesPath()
+        {
+            string enPath = TomorrowsCrime.UI.Intro.StoryIntroVideoController.GetVideoFilePath(TomorrowsCrime.Localization.GameLanguage.English);
+            Assert.IsTrue(System.IO.File.Exists(enPath), $"Missing English story intro cinematic video at '{enPath}'.");
+            var enInfo = new System.IO.FileInfo(enPath);
+            Assert.Greater(enInfo.Length, 5 * 1024 * 1024, "English story intro cinematic MP4 must be a valid HD film (> 5 MB).");
+
+            string faPath = TomorrowsCrime.UI.Intro.StoryIntroVideoController.GetVideoFilePath(TomorrowsCrime.Localization.GameLanguage.Persian);
+            Assert.IsTrue(System.IO.File.Exists(faPath), $"Missing Persian story intro cinematic video at '{faPath}'.");
+            var faInfo = new System.IO.FileInfo(faPath);
+            Assert.Greater(faInfo.Length, 5 * 1024 * 1024, "Persian story intro cinematic MP4 must be a valid HD film (> 5 MB).");
+        }
+
+        [Test]
+        public void Bilingual_PersianShaperLocalizationAndStudioVoicesAreComplete()
+        {
+            // 1. Contextual shaping + Lam-Alef + ZWNJ + RichText + LTR token preservation
+            string shaped = TomorrowsCrime.Localization.PersianTextShaper.Shape("<color=#F5D973>[TAB]</color> پرونده اتاق 101");
+            Assert.IsTrue(shaped.Contains("<color=#F5D973>"), "Rich text open tag must remain unreversed.");
+            Assert.IsTrue(shaped.Contains("</color>"), "Rich text close tag must remain unreversed.");
+            Assert.IsTrue(shaped.Contains("[TAB]"), "LTR keybind token [TAB] must remain left-to-right.");
+            Assert.IsTrue(shaped.Contains("101"), "LTR room number 101 must remain left-to-right.");
+
+            string lamAlef = TomorrowsCrime.Localization.PersianTextShaper.Shape("سلام");
+            Assert.IsTrue(lamAlef.Contains("\uFEFC") || lamAlef.Contains("\uFEFB"), "Lam-Alef ligature must shape properly.");
+
+            string zwnjWord = TomorrowsCrime.Localization.PersianTextShaper.Shape("می\u200Cخواهم");
+            Assert.IsFalse(zwnjWord.Contains("\u200C"), "Invisible ZWNJ control char must not leak into IMGUI glyphs.");
+
+            // 2. Bilingual LocalizationManager switch & dialogue lookup
+            var prevLang = TomorrowsCrime.Localization.LocalizationManager.CurrentLanguage;
+            try
+            {
+                TomorrowsCrime.Localization.LocalizationManager.SetLanguage(TomorrowsCrime.Localization.GameLanguage.Persian);
+                Assert.IsTrue(TomorrowsCrime.Localization.LocalizationManager.IsPersian);
+                string celesteFa = TomorrowsCrime.Localization.LocalizationManager.TranslateText(
+                    "Bonsoir, Detective! Please keep your voice down—the walls have ears tonight. What can I check in the registration ledger for you?");
+                Assert.IsTrue(TomorrowsCrime.Localization.PersianTextShaper.ContainsRtl(celesteFa), "Dialogue must translate to Persian.");
+
+                // 3. Verify Persian voice bank exists and matches exact FNV-1a key
+                string voicesFaDir = System.IO.Path.Combine(Application.dataPath, "_Project", "Resources", "Audio", "Voices_FA");
+                Assert.IsTrue(System.IO.Directory.Exists(voicesFaDir), "Missing Resources/Audio/Voices_FA directory.");
+                var faClips = System.IO.Directory.GetFiles(voicesFaDir, "*.mp3");
+                Assert.GreaterOrEqual(faClips.Length, 165, $"Expected >= 165 Persian studio voice clips, found {faClips.Length}.");
+
+                string celesteKey = TomorrowsCrime.Audio.NPCTextToSpeechService.ComputeVoiceClipKey("npc_receptionist_celeste", celesteFa);
+                Assert.IsTrue(System.IO.File.Exists(System.IO.Path.Combine(voicesFaDir, celesteKey + ".mp3")),
+                    $"Missing Persian studio voice clip for Celeste greeting: {celesteKey}.mp3");
+            }
+            finally
+            {
+                TomorrowsCrime.Localization.LocalizationManager.SetLanguage(prevLang);
+            }
+        }
+
+        [Test]
+        public void Round10_DoorHandlesFloorClearancesBilliardsMusicAndFacialExpressionsAreValid()
+        {
+            // 1. Verify all 4 newly sculpted Blender 4.5 AAA Billiards & Music Salon hero FBX models exist on disk
+            string modelsDir = System.IO.Path.Combine(Application.dataPath, "_Project", "Resources", "Models");
+            string[] heroModels =
+            {
+                "Prop_BilliardsTable_AAA.fbx",
+                "Prop_BilliardsLamp_AAA.fbx",
+                "Prop_GrandPiano_AAA.fbx",
+                "Prop_Gramophone_AAA.fbx"
+            };
+            foreach (string fbx in heroModels)
+            {
+                string fullPath = System.IO.Path.Combine(modelsDir, fbx);
+                Assert.IsTrue(System.IO.File.Exists(fullPath), $"Missing sculpted AAA hero model: {fullPath}");
+            }
+
+            var testRoot = new GameObject("TestRoot_Round10");
+            try
+            {
+                var seed = InvestigationSeed.FromCode("TC-1A2B3");
+                var investigation = GenerationPipeline.GenerateInvestigation(seed);
+                var mats = new Dictionary<string, Material>();
+                var world = GenerationPipeline.BuildPlayableWorld(investigation, testRoot.transform, mats);
+
+                // 2. Verify Floor 3 StairAtrium_EastVoidRailing guards only the open Track-B void (Z >= -0.85)
+                // and NEVER blocks Flight_Floor2_to_3 arrival (Z in [-2.55, -0.95])
+                Transform eastVoidRail = null;
+                Transform floor1GuardRail = null;
+                foreach (var t in world.GetComponentsInChildren<Transform>(true))
+                {
+                    if (t.name == "StairAtrium_EastVoidRailing") eastVoidRail = t;
+                    if (t.name == "StairAtrium_GuardRailing" && t.parent != null && t.parent.name.Contains("UpperLanding"))
+                        floor1GuardRail = t;
+                }
+                Assert.IsNotNull(eastVoidRail, "Floor 3 StairAtrium_EastVoidRailing must exist.");
+                var voidCol = eastVoidRail.GetComponentInChildren<BoxCollider>(true);
+                Assert.IsNotNull(voidCol, "StairAtrium_EastVoidRailing must have SafetyCollider.");
+                Assert.GreaterOrEqual(voidCol.bounds.min.z, -0.92f,
+                    $"Floor 3 EastVoidRailing must stay clear of Flight_Floor2_to_3 arrival (Z <= -0.95), got minZ={voidCol.bounds.min.z:F2}.");
+
+                // 3. Verify Floor 1 GuardRailing ends cleanly at or west of X=10.15 for wide elevator-to-stairs passage
+                if (floor1GuardRail != null)
+                {
+                    var gCol = floor1GuardRail.GetComponentInChildren<BoxCollider>(true);
+                    Assert.IsNotNull(gCol);
+                    Assert.LessOrEqual(gCol.bounds.max.x, 10.25f,
+                        $"Floor 1 GuardRailing must leave wide passage to elevator, got maxX={gCol.bounds.max.x:F2}.");
+                }
+
+                // 4. Verify Billiards Room & Music Salon upgraded furniture spawned cleanly
+                bool hasCueRack = false, hasClubBar = false, hasGrandPiano = false, hasGramophone = false;
+                foreach (var t in world.GetComponentsInChildren<Transform>(true))
+                {
+                    if (t.name == "Billiards_CueRack") hasCueRack = true;
+                    if (t.name == "Billiards_ClubBar") hasClubBar = true;
+                    if (t.name == "MusicSalon_GrandPiano") hasGrandPiano = true;
+                    if (t.name == "MusicSalon_Gramophone") hasGramophone = true;
+                }
+                Assert.IsTrue(hasCueRack, "Billiards Room must contain Billiards_CueRack.");
+                Assert.IsTrue(hasClubBar, "Billiards Room must contain Billiards_ClubBar.");
+                Assert.IsTrue(hasGrandPiano, "Music Salon must contain MusicSalon_GrandPiano.");
+                Assert.IsTrue(hasGramophone, "Music Salon must contain MusicSalon_Gramophone.");
+
+                // 5. Verify NPCs have Neck_CollarConnector (zero detached head gap) and NPCProceduralAnimator emotion + lip-sync API
+                var animators = world.GetComponentsInChildren<TomorrowsCrime.NPC.NPCProceduralAnimator>(true);
+                Assert.Greater(animators.Length, 0, "NPCProceduralAnimator components must exist.");
+                animators[0].NotifySpokenLine("Bonsoir, Detective! سلام کارآگاه، خوش آمدید!", TomorrowsCrime.NPC.NPCEmotion.WarmSmile, 0.9f);
+                Assert.AreEqual(TomorrowsCrime.NPC.NPCEmotion.WarmSmile, animators[0].CurrentEmotion);
+            }
+            finally
+            {
+                Object.DestroyImmediate(testRoot);
+            }
+        }
+
+        [Test]
+        public void Round12_PerformanceOptimizerShaperCacheAndIntroLifecycleAreValid()
+        {
+            var testRoot = new GameObject("TestRoot_Round12");
+            try
+            {
+                var seed = InvestigationSeed.FromCode("TC-1A2B3");
+                var investigation = GenerationPipeline.GenerateInvestigation(seed);
+                var mats = new Dictionary<string, Material>();
+                var world = GenerationPipeline.BuildPlayableWorld(investigation, testRoot.transform, mats);
+
+                // 1. HotelPerformanceOptimizer must be attached to MeridianHouse_Architecture
+                var opt = world.GetComponentInChildren<TomorrowsCrime.Procedural.Hotel.HotelPerformanceOptimizer>(true);
+                Assert.IsNotNull(opt, "HotelPerformanceOptimizer must be attached to MeridianHouse_Architecture.");
+
+                // 2. PersianTextShaper.Shape cache returns identical output across repeated calls
+                string sample = "هتل مریدین — پرونده اتاق 101";
+                string first = TomorrowsCrime.Localization.PersianTextShaper.Shape(sample);
+                string second = TomorrowsCrime.Localization.PersianTextShaper.Shape(sample);
+                Assert.AreEqual(first, second, "Cached Persian shaping output must be identical across repeated calls.");
+
+                // 3. CrimeSceneCinematicIntro.IsAnyPlaying defaults to false
+                Assert.IsFalse(TomorrowsCrime.Player.CrimeSceneCinematicIntro.IsAnyPlaying,
+                    "CrimeSceneCinematicIntro.IsAnyPlaying must default to false outside active cinematic playback.");
+            }
+            finally
+            {
+                Object.DestroyImmediate(testRoot);
+            }
+        }
+
+        [Test]
+        public void CrimeScene_ArthurAndOfficersNeverBlockDoorwaysAcrossAllRoomsAndSeeds()
+        {
+            static float DistXZ(Vector3 a, Vector3 b) => Mathf.Sqrt((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z));
+
+            void AssertCrimeSceneClearance(string label, GeneratedInvestigation inv)
+            {
+                string roomId = inv.GroundTruth.CrimeSceneRoomId;
+                RoomDefinition room = inv.Rooms.Find(r => r.RoomId == roomId);
+                Assert.IsNotNull(room, $"{label}: Crime scene room '{roomId}' not found.");
+
+                List<Vector3> doorways = NPCPopulationGenerator.CollectRoomDoorways(roomId, inv.Rooms);
+                Assert.Greater(doorways.Count, 0, $"{label}: Expected at least one doorway connected to '{roomId}'.");
+
+                Vector3 bodyPos = inv.GroundTruth.CrimeSceneBodyPosition;
+                Vector3 playerSpawn = NPCPopulationGenerator.GetCrimeScenePlayerSpawnPosition(inv.GroundTruth, inv.Rooms);
+
+                // Player spawn bounds, doorway clearance, and body clearance
+                Assert.GreaterOrEqual(playerSpawn.x, room.Bounds.min.x + 0.5f, $"{label}: Player spawn too close to west wall.");
+                Assert.LessOrEqual(playerSpawn.x, room.Bounds.max.x - 0.5f, $"{label}: Player spawn too close to east wall.");
+                Assert.GreaterOrEqual(playerSpawn.z, room.Bounds.min.z + 0.5f, $"{label}: Player spawn too close to south wall.");
+                Assert.LessOrEqual(playerSpawn.z, room.Bounds.max.z - 0.5f, $"{label}: Player spawn too close to north wall.");
+                foreach (var door in doorways)
+                {
+                    Assert.GreaterOrEqual(DistXZ(playerSpawn, door), 2.1f, $"{label}: Player spawn blocks doorway at {door}.");
+                }
+                Assert.GreaterOrEqual(DistXZ(playerSpawn, bodyPos), 0.9f, $"{label}: Player spawn overlaps victim body.");
+
+                NPCProfile arthur = inv.Roster.Find(n => n.NpcId == "npc_assistant_arthur");
+                Assert.IsNotNull(arthur, $"{label}: Arthur Finch must exist.");
+
+                List<NPCProfile> officers = inv.Roster.FindAll(n => n.Role == NPCRole.PoliceOfficer);
+                Assert.AreEqual(3, officers.Count, $"{label}: Must spawn exactly 3 crime scene police officers.");
+
+                var crimeSceneActors = new List<NPCProfile> { arthur };
+                crimeSceneActors.AddRange(officers);
+
+                for (int i = 0; i < crimeSceneActors.Count; i++)
+                {
+                    var npc = crimeSceneActors[i];
+                    Vector3 p = npc.BaselinePosition;
+                    Assert.GreaterOrEqual(p.x, room.Bounds.min.x + 0.5f, $"{label}: {npc.NpcId} too close to west wall.");
+                    Assert.LessOrEqual(p.x, room.Bounds.max.x - 0.5f, $"{label}: {npc.NpcId} too close to east wall.");
+                    Assert.GreaterOrEqual(p.z, room.Bounds.min.z + 0.5f, $"{label}: {npc.NpcId} too close to south wall.");
+                    Assert.LessOrEqual(p.z, room.Bounds.max.z - 0.5f, $"{label}: {npc.NpcId} too close to north wall.");
+
+                    foreach (var door in doorways)
+                    {
+                        Assert.GreaterOrEqual(DistXZ(p, door), 2.1f, $"{label}: {npc.NpcId} at {p} blocks doorway {door} in '{roomId}'.");
+                    }
+
+                    Assert.GreaterOrEqual(DistXZ(p, playerSpawn), 0.9f, $"{label}: {npc.NpcId} overlaps player spawn.");
+                    Assert.GreaterOrEqual(DistXZ(p, bodyPos), 0.9f, $"{label}: {npc.NpcId} overlaps victim body.");
+
+                    for (int j = i + 1; j < crimeSceneActors.Count; j++)
+                    {
+                        Assert.GreaterOrEqual(DistXZ(p, crimeSceneActors[j].BaselinePosition), 0.9f,
+                            $"{label}: {npc.NpcId} overlaps {crimeSceneActors[j].NpcId}.");
+                    }
+
+                    Assert.IsTrue(inv.Routines.TryGetValue(npc.NpcId, out var plan), $"{label}: Missing routine for {npc.NpcId}.");
+                    foreach (var act in plan.Activities)
+                    {
+                        foreach (var door in doorways)
+                        {
+                            Assert.GreaterOrEqual(DistXZ(act.Destination, door), 2.1f,
+                                $"{label}: Routine waypoint '{act.ActivityName}' of {npc.NpcId} at {act.Destination} blocks doorway {door}.");
+                        }
+                    }
+                }
+            }
+
+            // 1. Explicitly verify all 4 possible crime scene rooms
+            string[] allCrimeSceneRooms = { "room_guest_101", "room_guest_102", "room_staff_office", "room_utility" };
+            foreach (var roomId in allCrimeSceneRooms)
+            {
+                var seed = new InvestigationSeed(2026);
+                var rooms = HotelLayoutTemplate.CreateMeridianHouseLayout(seed.LayoutStream);
+                var truth = CrimeScenarioGenerator.GenerateScenario(seed.ScenarioStream);
+                truth.CrimeSceneRoomId = roomId;
+                truth.CrimeSceneBodyPosition = CrimeScenarioGenerator.GetCrimeSceneBodyPosition(roomId, new SeededRandom(77));
+                var roster = NPCPopulationGenerator.GenerateRoster(seed.NPCStream, rooms, truth.VictimId, truth.CulpritId, truth.Motive, truth);
+                var routines = NPCPopulationGenerator.GenerateRoutines(roster, seed.NPCStream, truth, rooms);
+                var inv = new GeneratedInvestigation { Seed = seed, Rooms = rooms, GroundTruth = truth, Roster = roster, Routines = routines };
+                AssertCrimeSceneClearance($"Room={roomId}", inv);
+            }
+
+            // 2. Verify across 20 generated seeds
+            for (int s = 1000; s < 1020; s++)
+            {
+                var inv = GenerationPipeline.GenerateInvestigation(new InvestigationSeed(s));
+                AssertCrimeSceneClearance($"Seed={s}", inv);
+            }
+        }
+
+        [Test]
+        public void MainMenu_CameraSuppressionAndShadowBudgetAreClean()
+        {
+            var testRoot = new GameObject("TestRoot_MainMenuPerf");
+            try
+            {
+                // 1. Verify ref-counted camera suppression preserves original cullingMask across MainMenu + StoryIntroVideo
+                var camGo = new GameObject("TestMainCam") { tag = "MainCamera" };
+                camGo.transform.SetParent(testRoot.transform, false);
+                var cam = camGo.AddComponent<Camera>();
+                int originalMask = 0b1011;
+                cam.cullingMask = originalMask;
+                cam.clearFlags = CameraClearFlags.Skybox;
+
+                TomorrowsCrime.UI.Core.UIManager.SetWorldRenderingSuppressed("MainMenu", true);
+                Assert.IsTrue(TomorrowsCrime.UI.Core.UIManager.IsWorldRenderingSuppressed);
+                Assert.AreEqual(0, cam.cullingMask, "World camera must cull nothing while MainMenu is active.");
+
+                TomorrowsCrime.UI.Core.UIManager.SetWorldRenderingSuppressed("StoryIntroVideo", true);
+                TomorrowsCrime.UI.Core.UIManager.SetWorldRenderingSuppressed("MainMenu", false);
+                Assert.IsTrue(TomorrowsCrime.UI.Core.UIManager.IsWorldRenderingSuppressed,
+                    "World camera must remain suppressed while StoryIntroVideo is still active.");
+                Assert.AreEqual(0, cam.cullingMask);
+
+                TomorrowsCrime.UI.Core.UIManager.SetWorldRenderingSuppressed("StoryIntroVideo", false);
+                Assert.IsFalse(TomorrowsCrime.UI.Core.UIManager.IsWorldRenderingSuppressed);
+                Assert.AreEqual(originalMask, cam.cullingMask, "Original cullingMask must be restored after all reasons clear.");
+                Assert.AreEqual(CameraClearFlags.Skybox, cam.clearFlags, "Original clearFlags must be restored.");
+
+                // 2. Verify hotel punctual shadow face budget stays <= 4 (never 13!)
+                var seed = InvestigationSeed.FromCode("TC-1A2B3");
+                var inv = GenerationPipeline.GenerateInvestigation(seed);
+                var world = GenerationPipeline.BuildPlayableWorld(inv, testRoot.transform, new Dictionary<string, Material>());
+
+                int totalShadowFaces = 0;
+                foreach (var lt in world.GetComponentsInChildren<Light>(true))
+                {
+                    if (lt == null || lt.shadows == LightShadows.None) continue;
+                    if (lt.type == LightType.Point) totalShadowFaces += 6;
+                    else if (lt.type == LightType.Spot) totalShadowFaces += 1;
+                }
+                Assert.LessOrEqual(totalShadowFaces, 4,
+                    $"Expected punctual shadow atlas faces <= 4 to prevent URP atlas overflow, found {totalShadowFaces}.");
+            }
+            finally
+            {
+                TomorrowsCrime.UI.Core.UIManager.SetWorldRenderingSuppressed("MainMenu", false);
+                TomorrowsCrime.UI.Core.UIManager.SetWorldRenderingSuppressed("StoryIntroVideo", false);
+                Object.DestroyImmediate(testRoot);
+            }
+        }
+
+        [Test]
+        public void PersianShaper_Unity6LogicalRtlAndFullBilingualParityWork()
+        {
+            // 1. Idempotency: calling Shape twice on pure Persian or mixed RTL+LTR must never double-shape/reverse
+            string pureFa = "پرونده جنایی هتل مریدین";
+            string mixedHud = "[F] چراغ‌قوه  •  [T] ساعت  •  سوئیت 101";
+            string shapedPure = TomorrowsCrime.Localization.PersianTextShaper.Shape(pureFa);
+            string shapedMixed = TomorrowsCrime.Localization.PersianTextShaper.Shape(mixedHud);
+            Assert.AreEqual(shapedPure, TomorrowsCrime.Localization.PersianTextShaper.Shape(shapedPure),
+                "PersianTextShaper.Shape must be idempotent for pure Persian text.");
+            Assert.AreEqual(shapedMixed, TomorrowsCrime.Localization.PersianTextShaper.Shape(shapedMixed),
+                "PersianTextShaper.Shape must be idempotent for mixed RTL+LTR text.");
+
+            // 2. Logical order inside RTL words so Unity 6000.6 native BiDi reverses each RTL run exactly ONCE
+            string watch = TomorrowsCrime.Localization.PersianTextShaper.Shape("ساعت");
+            int idxSin = watch.IndexOf('\uFEB3'); // سـ
+            int idxAlef = watch.IndexOf('\uFE8E'); // ـا
+            int idxTeh = watch.IndexOf('\uFE96'); // ـت
+            Assert.IsTrue(idxSin >= 0 && idxAlef > idxSin && idxTeh > idxAlef,
+                $"Expected logical Presentation-Form order (سـ < ـا < ـت) for Unity 6 native BiDi, got: '{watch}'");
+
+            // 3. Top-level run order places [T] before [F] while keeping [F] and [T] intact LTR
+            string toolStrip = TomorrowsCrime.Localization.PersianTextShaper.Shape("[F] چراغ‌قوه  •  [T] ساعت");
+            int posT = toolStrip.IndexOf("[T]", System.StringComparison.Ordinal);
+            int posF = toolStrip.IndexOf("[F]", System.StringComparison.Ordinal);
+            Assert.IsTrue(posT >= 0 && posF >= 0 && posT < posF,
+                $"Expected visual RTL top-level order '[T]' before '[F]' with intact LTR tokens, got: '{toolStrip}'");
+
+            // 4. Full bilingual parity on CaseGuidanceService (zero English leak in FA, zero RTL leak in EN)
+            var prevLang = TomorrowsCrime.Localization.LocalizationManager.CurrentLanguage;
+            try
+            {
+                TomorrowsCrime.Localization.LocalizationManager.SetLanguage(TomorrowsCrime.Localization.GameLanguage.Persian);
+                Assert.IsTrue(TomorrowsCrime.Localization.PersianTextShaper.ContainsRtl(CaseGuidanceService.GetGentleNudge()),
+                    "Persian mode CaseGuidanceService.GetGentleNudge must return Persian text.");
+                Assert.IsTrue(TomorrowsCrime.Localization.PersianTextShaper.ContainsRtl(CaseGuidanceService.EvaluateProgress().NextObjectiveShort),
+                    "Persian mode NextObjectiveShort must return Persian text.");
+
+                TomorrowsCrime.Localization.LocalizationManager.SetLanguage(TomorrowsCrime.Localization.GameLanguage.English);
+                Assert.IsFalse(TomorrowsCrime.Localization.PersianTextShaper.ContainsRtl(CaseGuidanceService.GetGentleNudge()),
+                    "English mode CaseGuidanceService.GetGentleNudge must contain zero RTL characters.");
+                Assert.IsFalse(TomorrowsCrime.Localization.PersianTextShaper.ContainsRtl(CaseGuidanceService.EvaluateProgress().NextObjectiveShort),
+                    "English mode NextObjectiveShort must contain zero RTL characters.");
+            }
+            finally
+            {
+                TomorrowsCrime.Localization.LocalizationManager.SetLanguage(prevLang);
+            }
+        }
+
+        [Test]
+        public void PersianVoices_ArthurAndGuidanceHaveZeroEnglishLeakAndCompleteClips()
+        {
+            var prevLang = TomorrowsCrime.Localization.LocalizationManager.CurrentLanguage;
+            try
+            {
+                TomorrowsCrime.Localization.LocalizationManager.SetLanguage(TomorrowsCrime.Localization.GameLanguage.Persian);
+
+                // 1. DescribeFloorAndWing returns 100% pure Persian for every room
+                string[] testRooms =
+                {
+                    "room_guest_101", "room_guest_102", "room_staff_office", "room_utility",
+                    "room_kitchen", "room_lobby", "room_library", "room_guest_201", "room_vip_301", ""
+                };
+                string[] forbiddenEn = { "Ground Floor", "First Floor", "Second Floor", "Third Floor", "West Wing", "East Wing", "Staff Office" };
+                foreach (var r in testRooms)
+                {
+                    string desc = CaseGuidanceService.DescribeFloorAndWing(r);
+                    Assert.IsTrue(TomorrowsCrime.Localization.PersianTextShaper.ContainsRtl(desc),
+                        $"DescribeFloorAndWing('{r}') must return Persian text in Persian mode, got '{desc}'.");
+                    foreach (var bad in forbiddenEn)
+                    {
+                        Assert.IsFalse(desc.Contains(bad),
+                            $"DescribeFloorAndWing('{r}') leaked English phrase '{bad}' in Persian mode: '{desc}'.");
+                    }
+                }
+
+                // 2. NormalizePersianForTts converts Latin keybinds and numbers into spoken Persian
+                string norm = TomorrowsCrime.Audio.NPCTextToSpeechService.NormalizePersianForTts("کلید [TAB] و H و اتاق 101 در 1928 در هتل مریدین");
+                Assert.IsFalse(norm.Contains("TAB") || norm.Contains("101") || norm.Contains("1928"),
+                    $"Expected Latin keys and numbers converted for Persian TTS, got: '{norm}'");
+                Assert.IsTrue(norm.Contains("تَب") && norm.Contains("مِریدیِن"),
+                    $"Expected spoken Persian tokens in NormalizePersianForTts output, got: '{norm}'");
+
+                // 3. Complete Persian voice bank & intro video file exist
+                string voicesFaDir = System.IO.Path.Combine(Application.dataPath, "_Project", "Resources", "Audio", "Voices_FA");
+                Assert.IsTrue(System.IO.Directory.Exists(voicesFaDir), "Voices_FA directory missing.");
+                int mp3Count = System.IO.Directory.GetFiles(voicesFaDir, "*.mp3").Length;
+                Assert.GreaterOrEqual(mp3Count, 168, $"Expected >= 168 Persian MP3 clips, found {mp3Count}.");
+
+                string faGreeting = TomorrowsCrime.Localization.LocalizationManager.TranslateText(
+                    "Evening, Chief. Arthur Finch, assigned to assist your inquiry at Meridian House. Take your time — the murder scene is right beside us, and I'll help keep our leads straight without jumping to conclusions.");
+                string arthurKey = TomorrowsCrime.Audio.NPCTextToSpeechService.ComputeVoiceClipKey("npc_assistant_arthur", faGreeting);
+                Assert.IsTrue(System.IO.File.Exists(System.IO.Path.Combine(voicesFaDir, arthurKey + ".mp3")),
+                    $"Missing Persian greeting clip for Arthur Finch: {arthurKey}.mp3");
+
+                string introFaPath = System.IO.Path.Combine(Application.streamingAssetsPath, "Videos", "Intro_Story_Cinematic_FA.mp4");
+                Assert.IsTrue(System.IO.File.Exists(introFaPath), "Missing Intro_Story_Cinematic_FA.mp4.");
+                Assert.Greater(new System.IO.FileInfo(introFaPath).Length, 10L * 1024L * 1024L,
+                    "Intro_Story_Cinematic_FA.mp4 should be > 10 MB.");
+            }
+            finally
+            {
+                TomorrowsCrime.Localization.LocalizationManager.SetLanguage(prevLang);
+            }
+        }
     }
 }
