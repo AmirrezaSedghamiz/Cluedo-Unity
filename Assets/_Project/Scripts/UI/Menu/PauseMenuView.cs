@@ -27,6 +27,8 @@ namespace TomorrowsCrime.UI.Menu
         private GUIStyle _statValStyle;
         private GUIStyle _pillarBadgeStyle;
         private GUIStyle _ctrlStyle;
+        private GUIStyle _faBtnStyle;
+        private GUIStyle _faBtnPrimaryStyle;
 
         private void OnGUI()
         {
@@ -34,6 +36,7 @@ namespace TomorrowsCrime.UI.Menu
             if (uiMgr == null || uiMgr.CurrentState != UIState.PauseMenu) return;
             if (StoryIntroVideoController.IsPlayingIntro) return;
 
+            UITheme.ApplySkinFonts();
             float scale = Screen.height < 640f ? Mathf.Clamp(Screen.height / 640f, 0.48f, 1f) : 1f;
             float vw = Screen.width / scale;
             float vh = Screen.height / scale;
@@ -83,8 +86,20 @@ namespace TomorrowsCrime.UI.Menu
             {
                 if (isFa) { LocalizationManager.SetLanguage(GameLanguage.English); AudioManager.Instance?.PlayPaperRustle(); }
             }
+            GUIStyle faPauseStyle;
+            if (isFa)
+            {
+                _faBtnPrimaryStyle ??= new GUIStyle(UITheme.CompactPrimaryButtonStyle);
+                faPauseStyle = _faBtnPrimaryStyle;
+            }
+            else
+            {
+                _faBtnStyle ??= new GUIStyle(UITheme.CompactButtonStyle);
+                faPauseStyle = _faBtnStyle;
+            }
+            UITheme.EnsureFontForText(faPauseStyle, "فارسی");
             if (GUI.Button(new Rect(langRect.x + 2f + halfL, langRect.y + 2f, halfL, 24f), PersianTextShaper.Shape("فارسی"),
-                isFa ? UITheme.CompactPrimaryButtonStyle : UITheme.CompactButtonStyle))
+                faPauseStyle))
             {
                 if (!isFa) { LocalizationManager.SetLanguage(GameLanguage.Persian); AudioManager.Instance?.PlayPaperRustle(); }
             }
@@ -140,8 +155,11 @@ namespace TomorrowsCrime.UI.Menu
             }
             curY += btnH + gap + 4f;
 
+            string dossierTag = InputBindings.GetBracketTag(ControlAction.CaseDossier);
+            string arthurTag = InputBindings.GetBracketTag(ControlAction.AskArthur);
+
             if (UITheme.DrawLuxeButton(new Rect(rect.x, curY, w, btnH),
-                UITheme.T("OPEN CASE DOSSIER  [TAB]", "باز کردن پرونده و سرنخ‌ها  [TAB]"), isPrimary: false))
+                UITheme.T($"OPEN CASE DOSSIER  {dossierTag}", $"باز کردن پرونده و سرنخ‌ها  {dossierTag}"), isPrimary: false))
             {
                 AudioManager.Instance?.PlayPaperRustle();
                 uiMgr.SetState(UIState.InvestigationNotebook);
@@ -149,7 +167,7 @@ namespace TomorrowsCrime.UI.Menu
             curY += btnH + gap;
 
             if (UITheme.DrawLuxeButton(new Rect(rect.x, curY, w, btnH),
-                UITheme.T("CONSULT PARTNER ARTHUR  [H]", "مشورت با دستیار آرتور  [H]"), isPrimary: false))
+                UITheme.T($"CONSULT PARTNER ARTHUR  {arthurTag}", $"مشورت با دستیار آرتور  {arthurTag}"), isPrimary: false))
             {
                 AudioManager.Instance?.PlayPaperRustle();
                 var partner = DetectiveAssistantCompanion.Instance;
@@ -182,7 +200,7 @@ namespace TomorrowsCrime.UI.Menu
             curY += btnH + gap;
 
             if (UITheme.DrawLuxeButton(new Rect(rect.x, curY, w, btnH),
-                UITheme.T("SETTINGS & PREFERENCES", "تنظیمات و گرافیک"), isPrimary: false))
+                UITheme.T("SETTINGS, AUDIO & CONTROLS", "تنظیمات، گرافیک و کنترل‌ها"), isPrimary: false))
             {
                 AudioManager.Instance?.PlayPaperRustle();
                 uiMgr.SetState(UIState.SettingsMenu);
@@ -287,7 +305,7 @@ namespace TomorrowsCrime.UI.Menu
                 UITheme.DrawSolidRect(pr, bg);
                 UITheme.DrawBorder(pr, bd, 1.1f);
                 _pillarBadgeStyle.normal.textColor = pillars[i].done ? UITheme.BrassHighlight : UITheme.TextMuted;
-                string mark = pillars[i].done ? "✓ " : "○ ";
+                string mark = pillars[i].done ? "+ " : "· ";
                 GUI.Label(pr, UITheme.T(mark + pillars[i].en, mark + pillars[i].fa), _pillarBadgeStyle);
             }
 
@@ -333,7 +351,14 @@ namespace TomorrowsCrime.UI.Menu
             UITheme.DrawSolidRect(ctrlCard, UITheme.ObsidianSurface);
             UITheme.DrawBorder(ctrlCard, new Color(UITheme.PeacockTeal.r, UITheme.PeacockTeal.g, UITheme.PeacockTeal.b, 0.55f), 1.1f);
 
-            GUI.Label(new Rect(cx, ctrlCard.y + 8f, cw, 20f), UITheme.T("DETECTIVE SHORTCUTS", "کلیدهای سریع کارآگاه"), _cardHeadStyle);
+            GUI.Label(new Rect(cx, ctrlCard.y + 8f, cw - 108f, 20f), UITheme.T("DETECTIVE SHORTCUTS", "کلیدهای سریع کارآگاه"), _cardHeadStyle);
+            if (GUI.Button(new Rect(ctrlCard.xMax - 110f, ctrlCard.y + 6f, 98f, 22f),
+                UITheme.T("REBIND", "تغییر کلیدها"), UITheme.CompactPrimaryButtonStyle))
+            {
+                AudioManager.Instance?.PlayPaperRustle();
+                SettingsMenuView.RequestControlsTabOnNextOpen();
+                UIManager.Instance?.SetState(UIState.SettingsMenu);
+            }
             _ctrlStyle ??= new GUIStyle(UITheme.BodyMutedStyle)
             {
                 fontSize = 11,
@@ -343,9 +368,17 @@ namespace TomorrowsCrime.UI.Menu
             UITheme.EnsureFont(_ctrlStyle);
             _ctrlStyle.alignment = isFa ? TextAnchor.UpperRight : TextAnchor.UpperLeft;
 
+            string eTag = InputBindings.GetBracketTag(ControlAction.Interact);
+            string kTag = InputBindings.GetBracketTag(ControlAction.KnockDoor);
+            string fTag = InputBindings.GetBracketTag(ControlAction.Flashlight);
+            string mTag = InputBindings.GetBracketTag(ControlAction.Magnifier);
+            string tTag = InputBindings.GetBracketTag(ControlAction.PocketWatch);
+            string hTag = InputBindings.GetBracketTag(ControlAction.AskArthur);
+            string tabTag = InputBindings.GetBracketTag(ControlAction.CaseDossier);
+
             string cheatsheet = UITheme.T(
-                "<color=#F5D973>[E]</color> Interact / Question   ·   <color=#F5D973>[K]</color> Knock on Door\n<color=#F5D973>[F]</color> Brass Flashlight   ·   <color=#F5D973>[RMB]</color> Magnifying Glass\n<color=#F5D973>[T]</color> Pocket Watch   ·   <color=#F5D973>[H]</color> Ask Arthur   ·   <color=#F5D973>[TAB]</color> Dossier",
-                "<color=#F5D973>[E]</color> تعامل و گفت‌وگو   ·   <color=#F5D973>[K]</color> در زدن روی در\n<color=#F5D973>[F]</color> چراغ‌قوه برنجی   ·   <color=#F5D973>[RMB]</color> ذره‌بین کارآگاهی\n<color=#F5D973>[T]</color> ساعت جیبی   ·   <color=#F5D973>[H]</color> دستیار آرتور   ·   <color=#F5D973>[TAB]</color> پرونده");
+                $"<color=#F5D973>{eTag}</color> Interact / Question   ·   <color=#F5D973>{kTag}</color> Knock on Door\n<color=#F5D973>{fTag}</color> Brass Flashlight   ·   <color=#F5D973>{mTag}</color> Magnifying Glass\n<color=#F5D973>{tTag}</color> Pocket Watch   ·   <color=#F5D973>{hTag}</color> Ask Arthur   ·   <color=#F5D973>{tabTag}</color> Dossier",
+                $"<color=#F5D973>{eTag}</color> تعامل و گفت‌وگو   ·   <color=#F5D973>{kTag}</color> در زدن روی در\n<color=#F5D973>{fTag}</color> چراغ‌قوه برنجی   ·   <color=#F5D973>{mTag}</color> ذره‌بین کارآگاهی\n<color=#F5D973>{tTag}</color> ساعت جیبی   ·   <color=#F5D973>{hTag}</color> دستیار آرتور   ·   <color=#F5D973>{tabTag}</color> پرونده");
             GUI.Label(new Rect(cx, ctrlCard.y + 30f, cw, ctrlH - 36f), cheatsheet, _ctrlStyle);
         }
 

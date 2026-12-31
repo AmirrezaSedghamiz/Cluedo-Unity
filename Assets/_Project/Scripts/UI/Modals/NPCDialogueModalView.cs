@@ -6,6 +6,7 @@ using TomorrowsCrime.Core;
 using TomorrowsCrime.Investigation;
 using TomorrowsCrime.Localization;
 using TomorrowsCrime.NPC;
+using TomorrowsCrime.Settings;
 using TomorrowsCrime.Simulation;
 using TomorrowsCrime.UI.Core;
 using TomorrowsCrime.UI.Notebook;
@@ -31,6 +32,7 @@ namespace TomorrowsCrime.UI.Modals
         private Vector2 _scrollPos = Vector2.zero;
         private bool _isConfrontingEvidence = false;
         private Camera _dialogueCamera;
+        private Light _dialogueKeyLight;
         private float _cinematicTimer = 0f;
         private GUIStyle _topNameStyle;
         private GUIStyle _subTextStyle;
@@ -77,9 +79,21 @@ namespace TomorrowsCrime.UI.Modals
             var camGo = new GameObject("Dialogue_CinematicCamera");
             _dialogueCamera = camGo.AddComponent<Camera>();
             _dialogueCamera.depth = 45f;
-            _dialogueCamera.fieldOfView = 48f;
+            _dialogueCamera.fieldOfView = 46f;
             _dialogueCamera.nearClipPlane = 0.08f;
             TomorrowsCrime.World.AtmosphericVFX.EnsureCameraPostProcessing(_dialogueCamera);
+
+            // Soft warm portrait key/fill light (no shadow map cost -> keeps 100% shadow budget safe!)
+            // Gives expressive facial depth, eye catchlights, and clear lip-sync even in dark hotel rooms.
+            var lightGo = new GameObject("Dialogue_PortraitKeyLight");
+            lightGo.transform.SetParent(camGo.transform, false);
+            lightGo.transform.localPosition = new Vector3(0.42f, 0.34f, 0.12f);
+            _dialogueKeyLight = lightGo.AddComponent<Light>();
+            _dialogueKeyLight.type = LightType.Point;
+            _dialogueKeyLight.color = new Color(1.0f, 0.93f, 0.84f);
+            _dialogueKeyLight.intensity = 2.6f;
+            _dialogueKeyLight.range = 4.6f;
+            _dialogueKeyLight.shadows = LightShadows.None;
 
             // Hide player viewmodel arms during cinematic conversation
             var player = FindAnyObjectByType<TomorrowsCrime.Player.PlayerController>();
@@ -171,6 +185,7 @@ namespace TomorrowsCrime.UI.Modals
             {
                 Destroy(_dialogueCamera.gameObject);
                 _dialogueCamera = null;
+                _dialogueKeyLight = null;
             }
         }
 
@@ -232,13 +247,16 @@ namespace TomorrowsCrime.UI.Modals
 
             if (topic.Contains("CONFRONTATION"))
             {
-                if (lower.Contains("duel") || lower.Contains("skin them") || lower.Contains("no legal authorization") || lower.Contains("sovereign right") || lower.Contains("do not wave") || lower.Contains("baseless"))
+                if (lower.Contains("duel") || lower.Contains("skin them") || lower.Contains("no legal authorization") || lower.Contains("sovereign right") || lower.Contains("do not wave") || lower.Contains("baseless")
+                    || lower.Contains("دوئل") || lower.Contains("مجوز") || lower.Contains("بی‌اساس"))
                     return NPCEmotion.Angry;
-                if (lower.Contains("bingo") || lower.Contains("smoking gun"))
+                if (lower.Contains("bingo") || lower.Contains("smoking gun") || lower.Contains("بینگو"))
                     return NPCEmotion.Happy;
-                if (lower.Contains("horrifying") || lower.Contains("saints preserve") || lower.Contains("heavens") || lower.Contains("mon dieu") || lower.Contains("?!"))
+                if (lower.Contains("horrifying") || lower.Contains("saints preserve") || lower.Contains("heavens") || lower.Contains("mon dieu") || lower.Contains("?!")
+                    || lower.Contains("وحشتناک") || lower.Contains("خدای من") || lower.Contains("مون دیو") || lower.Contains("؟!"))
                     return isCulprit ? NPCEmotion.Nervous : NPCEmotion.Surprised;
-                if (lower.Contains("demanding") || lower.Contains("threatened") || lower.Contains("ruin"))
+                if (lower.Contains("demanding") || lower.Contains("threatened") || lower.Contains("ruin")
+                    || lower.Contains("تهدید") || lower.Contains("آبرو"))
                     return NPCEmotion.Sad;
                 return isCulprit ? NPCEmotion.Nervous : NPCEmotion.Surprised;
             }
@@ -247,26 +265,31 @@ namespace TomorrowsCrime.UI.Modals
             {
                 if (isCulprit)
                 {
-                    if (lower.Contains("lying") || lower.Contains("not a murderer") || lower.Contains("no need"))
+                    if (lower.Contains("lying") || lower.Contains("not a murderer") || lower.Contains("no need")
+                        || lower.Contains("دروغ") || lower.Contains("قاتل"))
                         return NPCEmotion.Angry;
                     return NPCEmotion.Nervous;
                 }
-                if (lower.Contains("believe me") || lower.Contains("nervous"))
+                if (lower.Contains("believe me") || lower.Contains("nervous") || lower.Contains("باور کنید"))
                     return NPCEmotion.Nervous;
                 return NPCEmotion.WarmSmile;
             }
 
-            if (lower.Contains("sacré bleu") || lower.Contains("hmph") || lower.Contains("foul temper") || lower.Contains("deafening") || lower.Contains("budget") || lower.Contains("complaining"))
+            if (lower.Contains("sacré bleu") || lower.Contains("hmph") || lower.Contains("foul temper") || lower.Contains("deafening") || lower.Contains("budget") || lower.Contains("complaining")
+                || lower.Contains("ساکره") || lower.Contains("همف") || lower.Contains("عصبانی") || lower.Contains("شکایت"))
                 return NPCEmotion.Angry;
-            if (lower.Contains("terrible") || lower.Contains("tragedy") || lower.Contains("trembling") || lower.Contains("pale") || lower.Contains("excuse the mess"))
+            if (lower.Contains("terrible") || lower.Contains("tragedy") || lower.Contains("trembling") || lower.Contains("pale") || lower.Contains("excuse the mess")
+                || lower.Contains("هولناک") || lower.Contains("فاجعه") || lower.Contains("می‌لرزید") || lower.Contains("ببخشید"))
                 return NPCEmotion.Sad;
-            if (lower.Contains("keep this between us") || lower.Contains("walls have ears") || lower.Contains("sweating") || lower.Contains("whispered") || lower.Contains("snooping") || lower.Contains("lurking") || lower.Contains("cyanide"))
+            if (lower.Contains("keep this between us") || lower.Contains("walls have ears") || lower.Contains("sweating") || lower.Contains("whispered") || lower.Contains("snooping") || lower.Contains("lurking") || lower.Contains("cyanide")
+                || lower.Contains("بین خودمان") || lower.Contains("گوش دارند") || lower.Contains("پچ‌پچ") || lower.Contains("مشکوک") || lower.Contains("سیانور"))
                 return NPCEmotion.Suspicious;
-            if (lower.Contains("o-oh") || lower.Contains("please believe"))
+            if (lower.Contains("o-oh") || lower.Contains("please believe") || lower.Contains("اوه..."))
                 return NPCEmotion.Nervous;
-            if (lower.Contains("darling") || lower.Contains("bonsoir") || lower.Contains("glad you made it") || lower.Contains("good evening") || lower.Contains("chief") || lower.Contains("right behind you") || lower.Contains("glamorous"))
+            if (lower.Contains("darling") || lower.Contains("bonsoir") || lower.Contains("glad you made it") || lower.Contains("good evening") || lower.Contains("chief") || lower.Contains("right behind you") || lower.Contains("glamorous")
+                || lower.Contains("عزیزم") || lower.Contains("بونسوار") || lower.Contains("خوشحالم") || lower.Contains("عصر بخیر") || lower.Contains("رئیس"))
                 return NPCEmotion.WarmSmile;
-            if (lower.Contains("bingo") || lower.Contains("excitement") || lower.Contains("deal?"))
+            if (lower.Contains("bingo") || lower.Contains("excitement") || lower.Contains("deal?") || lower.Contains("قبوله؟") || lower.Contains("هیجان"))
                 return NPCEmotion.Happy;
 
             return NPCEmotion.WarmSmile;
@@ -602,8 +625,8 @@ namespace TomorrowsCrime.UI.Modals
                             "Right behind you, Chief. Lead the way — I'll keep an eye out as we check the rooms.",
                             "پشت سرتان هستم رئیس. شما جلو بروید؛ هنگام بررسی اتاق‌ها حواسم کاملاً به اطراف هست.")
                         : LocalizationManager.Pick(
-                            "Understood, Chief. I'll hold position here and keep our case notes organized. Press H whenever you want my thoughts.",
-                            "بسیار خب رئیس. همین‌جا می‌مانم و یادداشت‌های پرونده را مرتب نگه می‌دارم. هر وقت نظرم را خواستید کلید H را بزنید.");
+                            $"Understood, Chief. I'll hold position here and keep our case notes organized. Press {InputBindings.GetSpokenKeyName(ControlAction.AskArthur, false)} whenever you want my thoughts.",
+                            $"بسیار خب رئیس. همین‌جا می‌مانم و یادداشت‌های پرونده را مرتب نگه می‌دارم. هر وقت نظرم را خواستید {InputBindings.GetSpokenKeyName(ControlAction.AskArthur, true)} را بزنید.");
                 }
             }
         }
@@ -822,15 +845,17 @@ namespace TomorrowsCrime.UI.Modals
             {
                 string vicFa = LocalizationManager.TranslateProperName(gt.VictimName);
                 string roomFa = LocalizationManager.TranslateRoomName(gt.CrimeSceneRoomId);
+                string dossierFa = InputBindings.GetSpokenKeyName(ControlAction.CaseDossier, true);
                 _currentDialogueText =
-                    $"گزارش پرونده: مقتول {vicFa} حدود ساعت {min:D2}:{sec:D2} در {roomFa} به قتل رسیده است. بیست دقیقه فرصت دارید جسد را بررسی کنید، سلاح و انگیزه را بیابید و با کلید Tab اتهام نهایی را ثبت کنید.";
+                    $"گزارش پرونده: مقتول {vicFa} حدود ساعت {min:D2}:{sec:D2} در {roomFa} به قتل رسیده است. بیست دقیقه فرصت دارید جسد را بررسی کنید، سلاح و انگیزه را بیابید و با {dossierFa} اتهام نهایی را ثبت کنید.";
             }
             else
             {
+                string dossierTag = InputBindings.GetBracketTag(ControlAction.CaseDossier);
                 _currentDialogueText =
                     $"Case: '{gt.CaseTitle}'. Victim {gt.VictimName} was killed here in {gt.CrimeSceneRoomId} around {min:D2}:{sec:D2} into the evening.\n\n" +
                     $"Scene Summary: {gt.CrimeSummary}\n\n" +
-                    $"You have 20 minutes before the suspects scatter and the trail goes cold. Examine the body, gather the murder weapon and motive document, and submit your accusation via [TAB].";
+                    $"You have 20 minutes before the suspects scatter and the trail goes cold. Examine the body, gather the murder weapon and motive document, and submit your accusation via {dossierTag}.";
             }
 
             InvestigationKnowledgeService.Instance?.RecordObservation(

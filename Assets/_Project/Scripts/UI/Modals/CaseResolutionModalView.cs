@@ -69,18 +69,22 @@ namespace TomorrowsCrime.UI.Modals
 
             bool isFa = LocalizationManager.IsPersian;
 
+            bool isTimeExpired = !_lastResult.IsCorrect && _lastResult.Title != null && _lastResult.Title.Contains("TIME EXPIRED");
+
             // Title
             _titleStyle ??= new GUIStyle(UITheme.TitleStyle)
             {
                 alignment = TextAnchor.MiddleCenter,
                 fontSize = 20
             };
-            UITheme.EnsureFont(_titleStyle);
+            UITheme.EnsureFont(_titleStyle, isDisplay: true);
             _titleStyle.alignment = TextAnchor.MiddleCenter;
             _titleStyle.normal.textColor = _lastResult.IsCorrect ? UITheme.BrassHighlight : UITheme.TieBurgundy;
             string resTitle = _lastResult.IsCorrect
                 ? UITheme.T(_lastResult.Title, "پرونده حل شد — قاتل رسوا گردید!")
-                : UITheme.T(_lastResult.Title, "اتهام رد شد — پرونده همچنان باز است");
+                : (isTimeExpired
+                    ? UITheme.T(_lastResult.Title, "زمان ۲۰ دقیقه‌ای پرونده به پایان رسید")
+                    : UITheme.T(_lastResult.Title, "اتهام رد شد — پرونده همچنان باز است"));
             GUILayout.Label(resTitle, _titleStyle);
 
             _subStyle ??= new GUIStyle(UITheme.SubHeaderStyle)
@@ -102,7 +106,9 @@ namespace TomorrowsCrime.UI.Modals
             };
             GUILayout.Label(_lastResult.IsCorrect
                 ? UITheme.T($"DETECTIVE EVALUATION: {rankEn.ToUpper()}", $"رتبه کارآگاهی: {rankFa}")
-                : UITheme.T("CASE REMAINS OPEN", "تحقیقات ادامه دارد"), _subStyle);
+                : (isTimeExpired
+                    ? UITheme.T("TIME LIMIT REACHED", "فرصت تحقیقات تمام شد")
+                    : UITheme.T("CASE REMAINS OPEN", "تحقیقات ادامه دارد")), _subStyle);
 
             GUILayout.Space(12f);
             UITheme.DrawArtDecoDivider(GUILayoutUtility.GetRect(modalWidth - 48f, 12f), framePrimary);
@@ -159,10 +165,15 @@ namespace TomorrowsCrime.UI.Modals
             }
             else
             {
-                bool isTimeExpired = _lastResult.Title != null && _lastResult.Title.Contains("TIME EXPIRED");
                 if (isTimeExpired)
                 {
-                    if (UITheme.DrawLuxeButton(GUILayoutUtility.GetRect(modalWidth - 48f, 44f), UITheme.T("START NEW INVESTIGATION", "شروع پرونده جدید"), isPrimary: true))
+                    float halfW = (modalWidth - 60f) * 0.5f;
+                    if (UITheme.DrawLuxeButton(GUILayoutUtility.GetRect(halfW, 44f), UITheme.T("RETRY THIS CASE (20 MIN)", "شروع مجدد همین پرونده (۲۰ دقیقه)"), isPrimary: true))
+                    {
+                        RetryCurrentCase();
+                    }
+                    GUILayout.Space(12f);
+                    if (UITheme.DrawLuxeButton(GUILayoutUtility.GetRect(halfW, 44f), UITheme.T("START BRAND-NEW CASE", "شروع پرونده کاملاً جدید"), isPrimary: false))
                     {
                         StartNextInvestigation();
                     }
@@ -181,6 +192,18 @@ namespace TomorrowsCrime.UI.Modals
             GUI.matrix = prevMatrix;
         }
 
+        private void RetryCurrentCase()
+        {
+            UIManager.Instance?.CloseModal();
+            if (SimulationManager.Instance != null)
+            {
+                SimulationManager.Instance.IsPaused = false;
+            }
+            UIManager.Instance?.TriggerLoopResetFromMenu();
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+        }
+
         private void StartNextInvestigation()
         {
             UIManager.Instance?.CloseModal();
@@ -197,7 +220,13 @@ namespace TomorrowsCrime.UI.Modals
                 InvestigationKnowledgeService.Instance?.Clear();
             }
 
+            if (SimulationManager.Instance != null)
+            {
+                SimulationManager.Instance.IsPaused = false;
+            }
             UIManager.Instance?.SetState(UIState.InGameHUD);
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
             UIManager.Instance?.ShowToast(
                 LocalizationManager.Pick("NEW CASE BEGUN", "پرونده جدید آغاز شد"),
                 LocalizationManager.Pick("A fresh investigation has commenced at Meridian House.", "پرونده جنایی تازه‌ای در هتل مریدین آغاز شد."),

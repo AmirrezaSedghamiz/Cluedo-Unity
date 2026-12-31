@@ -3,6 +3,7 @@ using TomorrowsCrime.Audio;
 using TomorrowsCrime.Investigation;
 using TomorrowsCrime.Localization;
 using TomorrowsCrime.Procedural.Core;
+using TomorrowsCrime.Settings;
 using TomorrowsCrime.UI.Core;
 using TomorrowsCrime.UI.Intro;
 using TomorrowsCrime.UI.Styling;
@@ -33,6 +34,8 @@ namespace TomorrowsCrime.UI.Menu
         private GUIStyle _cardBodyStyle;
         private GUIStyle _keyBadgeStyle;
         private GUIStyle _pillarStyle;
+        private GUIStyle _faBtnStyle;
+        private GUIStyle _faBtnPrimaryStyle;
 
         private void OnGUI()
         {
@@ -40,6 +43,7 @@ namespace TomorrowsCrime.UI.Menu
             if (uiMgr == null || uiMgr.CurrentState != UIState.MainMenu) return;
             if (StoryIntroVideoController.IsPlayingIntro) return;
 
+            UITheme.ApplySkinFonts();
             GUI.depth = -100;
 
             if (!_heroArtChecked)
@@ -167,7 +171,19 @@ namespace TomorrowsCrime.UI.Menu
                     AudioManager.Instance?.PlayPaperRustle();
                 }
             }
-            if (GUI.Button(faBtn, PersianTextShaper.Shape("فارسی"), isFa ? UITheme.CompactPrimaryButtonStyle : UITheme.CompactButtonStyle))
+            GUIStyle faStyle;
+            if (isFa)
+            {
+                _faBtnPrimaryStyle ??= new GUIStyle(UITheme.CompactPrimaryButtonStyle);
+                faStyle = _faBtnPrimaryStyle;
+            }
+            else
+            {
+                _faBtnStyle ??= new GUIStyle(UITheme.CompactButtonStyle);
+                faStyle = _faBtnStyle;
+            }
+            UITheme.EnsureFontForText(faStyle, "فارسی");
+            if (GUI.Button(faBtn, PersianTextShaper.Shape("فارسی"), faStyle))
             {
                 if (!isFa)
                 {
@@ -204,7 +220,7 @@ namespace TomorrowsCrime.UI.Menu
                 alignment = TextAnchor.MiddleCenter,
                 normal = { textColor = UITheme.BrassHighlight }
             };
-            UITheme.EnsureFont(_titleStyle);
+            UITheme.EnsureFont(_titleStyle, isDisplay: true);
             _titleStyle.alignment = TextAnchor.MiddleCenter;
             _titleStyle.fontSize = isFa ? 27 : 26;
             GUI.Label(new Rect(x + 14f, curY, w - 28f, 34f),
@@ -301,7 +317,7 @@ namespace TomorrowsCrime.UI.Menu
             curY += btnH + gap;
 
             if (UITheme.DrawLuxeButton(new Rect(btnX, curY, btnW, btnH),
-                UITheme.T("SETTINGS, AUDIO & LANGUAGE", "تنظیمات، صدا و زبان"), isPrimary: false))
+                UITheme.T("SETTINGS, AUDIO & CONTROLS", "تنظیمات، صدا و کنترل‌ها"), isPrimary: false))
             {
                 AudioManager.Instance?.PlayPaperRustle();
                 uiMgr.SetState(UIState.SettingsMenu);
@@ -367,23 +383,31 @@ namespace TomorrowsCrime.UI.Menu
 
             if (_showFieldGuide)
             {
-                GUI.Label(new Rect(x, y, w, 24f),
+                GUI.Label(new Rect(x, y, w - 134f, 24f),
                     UITheme.T("DETECTIVE FIELD MANUAL & CONTROLS", "راهنمای میدانی کارآگاه و کلیدهای کنترل"), _cardTitleStyle);
+                if (GUI.Button(new Rect(x + w - 128f, y, 128f, 24f),
+                    UITheme.T("REBIND KEYS", "تغییر کلیدها"), UITheme.CompactPrimaryButtonStyle))
+                {
+                    AudioManager.Instance?.PlayPaperRustle();
+                    SettingsMenuView.RequestControlsTabOnNextOpen();
+                    UIManager.Instance?.SetState(UIState.SettingsMenu);
+                    return;
+                }
                 y += 28f;
                 UITheme.DrawArtDecoDivider(new Rect(x, y, w, 6f), UITheme.PolishedBrass);
                 y += 14f;
 
                 (string key, string en, string fa)[] controls =
                 {
-                    ("W A S D", "Walk through hotel floors", "حرکت در طبقات و اتاق‌های هتل"),
-                    ("E", "Interact, inspect clues, question NPCs", "تعامل، بررسی سرنخ و گفت‌وگو"),
-                    ("K", "Knock on closed hotel doors", "در زدن روی درهای بسته"),
-                    ("F", "Toggle 1928 Brass Flashlight", "روشن/خاموش کردن چراغ‌قوه برنجی"),
-                    ("RMB", "Hold Brass Magnifying Glass zoom", "نگه داشتن ذره‌بین کارآگاهی"),
-                    ("T", "Check Pocket Watch chronometer", "نگاه به ساعت جیبی و زمان"),
-                    ("H", "Call Partner Arthur Finch for advice", "مشورت فوری با دستیار آرتور فینچ"),
-                    ("TAB", "Open Case Dossier & Accusation Board", "باز کردن پرونده و تابلوی اتهام"),
-                    ("J", "Show / hide HUD Cluedo leads bar", "نمایش یا مخفی کردن نوار راهنما"),
+                    (InputBindings.GetMoveGroupLabel(), "Walk through hotel floors", "حرکت در طبقات و اتاق‌های هتل"),
+                    (InputBindings.GetKeyLabel(ControlAction.Interact), "Interact, inspect clues, question NPCs", "تعامل، بررسی سرنخ و گفت‌وگو"),
+                    (InputBindings.GetKeyLabel(ControlAction.KnockDoor), "Knock on closed hotel doors", "در زدن روی درهای بسته"),
+                    (InputBindings.GetKeyLabel(ControlAction.Flashlight), "Toggle 1928 Brass Flashlight", "روشن/خاموش کردن چراغ‌قوه برنجی"),
+                    (InputBindings.GetKeyLabel(ControlAction.Magnifier), "Hold Brass Magnifying Glass zoom", "نگه داشتن ذره‌بین کارآگاهی"),
+                    (InputBindings.GetKeyLabel(ControlAction.PocketWatch), "Check Pocket Watch chronometer", "نگاه به ساعت جیبی و زمان"),
+                    (InputBindings.GetKeyLabel(ControlAction.AskArthur), "Call Partner Arthur Finch for advice", "مشورت فوری با دستیار آرتور فینچ"),
+                    (InputBindings.GetKeyLabel(ControlAction.CaseDossier), "Open Case Dossier & Accusation Board", "باز کردن پرونده و تابلوی اتهام"),
+                    (InputBindings.GetKeyLabel(ControlAction.ToggleLeadsBar), "Show / hide HUD Cluedo leads bar", "نمایش یا مخفی کردن نوار راهنما"),
                     ("ESC", "Pause menu & quick language switch", "منوی توقف و تغییر سریع زبان")
                 };
 
@@ -401,14 +425,15 @@ namespace TomorrowsCrime.UI.Menu
                     if (y + rowH > cardRect.yMax - 16f) break;
                     Rect rowRect = new Rect(x, y, w, rowH - 4f);
                     UITheme.DrawSolidRect(rowRect, new Color(0.08f, 0.11f, 0.16f, 0.72f));
+                    float badgeW = Mathf.Clamp(c.key.Length * 7.2f + 16f, 64f, 118f);
                     Rect badgeRect = isFa
-                        ? new Rect(rowRect.xMax - 68f, rowRect.y + 3f, 64f, rowRect.height - 6f)
-                        : new Rect(rowRect.x + 4f, rowRect.y + 3f, 64f, rowRect.height - 6f);
+                        ? new Rect(rowRect.xMax - badgeW - 4f, rowRect.y + 3f, badgeW, rowRect.height - 6f)
+                        : new Rect(rowRect.x + 4f, rowRect.y + 3f, badgeW, rowRect.height - 6f);
                     GUI.Box(badgeRect, c.key, _keyBadgeStyle);
 
                     Rect descRect = isFa
-                        ? new Rect(rowRect.x + 8f, rowRect.y + 4f, rowRect.width - 84f, rowRect.height - 6f)
-                        : new Rect(badgeRect.xMax + 10f, rowRect.y + 4f, rowRect.width - 84f, rowRect.height - 6f);
+                        ? new Rect(rowRect.x + 8f, rowRect.y + 4f, rowRect.width - badgeW - 20f, rowRect.height - 6f)
+                        : new Rect(badgeRect.xMax + 10f, rowRect.y + 4f, rowRect.width - badgeW - 20f, rowRect.height - 6f);
                     GUI.Label(descRect, UITheme.T(c.en, c.fa), _cardBodyStyle);
                     y += rowH;
                 }

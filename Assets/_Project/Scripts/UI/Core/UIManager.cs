@@ -4,6 +4,7 @@ using UnityEngine;
 using TomorrowsCrime.Core;
 using TomorrowsCrime.Investigation;
 using TomorrowsCrime.Player;
+using TomorrowsCrime.Settings;
 using TomorrowsCrime.Simulation;
 
 namespace TomorrowsCrime.UI.Core
@@ -223,14 +224,15 @@ namespace TomorrowsCrime.UI.Core
         private void HandleGlobalShortcuts()
         {
             if (IsTypingInField ||
+                InputBindings.IsListeningForRebind ||
                 TomorrowsCrime.UI.Intro.StoryIntroVideoController.IsPlayingIntro ||
                 TomorrowsCrime.Player.CrimeSceneCinematicIntro.IsAnyPlaying)
             {
                 return;
             }
 
-            // Notebook toggle shortcut (Tab or N)
-            if (Input.GetKeyDown(KeyCode.Tab) || Input.GetKeyDown(KeyCode.N))
+            // Notebook toggle shortcut (rebindable, plus N fallback when N isn't bound elsewhere)
+            if (InputBindings.GetKeyDown(ControlAction.CaseDossier) || (!InputBindings.IsKeyBound(KeyCode.N) && Input.GetKeyDown(KeyCode.N)))
             {
                 if (currentState == UIState.InGameHUD)
                 {
@@ -428,11 +430,12 @@ namespace TomorrowsCrime.UI.Core
         private void HandleNewEvidenceDiscovered(DiscoveredEvidenceRecord record)
         {
             string itemTitle = TomorrowsCrime.UI.Styling.UITheme.FormatReadableText(record.Definition.DisplayName);
+            string dossierTag = InputBindings.GetBracketTag(ControlAction.CaseDossier);
             ShowToast(
                 TomorrowsCrime.Localization.LocalizationManager.Pick("EVIDENCE CATALOGED", "سرنخ جدید ثبت شد"),
                 TomorrowsCrime.Localization.LocalizationManager.Pick(
-                    $"{itemTitle} has been added to your investigation notebook. [Tab]",
-                    $"«{itemTitle}» به پرونده تحقیقات شما اضافه شد. [Tab]"),
+                    $"{itemTitle} has been added to your investigation notebook. {dossierTag}",
+                    $"«{itemTitle}» به پرونده تحقیقات شما اضافه شد. {dossierTag}"),
                 new Color(0.71f, 0.60f, 0.38f, 1.0f) // Muted Brass
             );
         }

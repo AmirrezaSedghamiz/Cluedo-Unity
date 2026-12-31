@@ -1,6 +1,7 @@
 using UnityEngine;
 using TomorrowsCrime.Investigation;
 using TomorrowsCrime.Localization;
+using TomorrowsCrime.Settings;
 using TomorrowsCrime.UI.Core;
 using TomorrowsCrime.UI.Styling;
 
@@ -28,9 +29,10 @@ namespace TomorrowsCrime.UI.Modals
             var evidence = uiMgr.CurrentInspectedEvidence;
             if (evidence == null) return;
 
-            // Keyboard ergonomics matching button prompt ([ESC / E] closes modal)
+            // Keyboard ergonomics matching live button prompt ([ESC / Interact] closes modal)
             Event ev = Event.current;
-            if (ev != null && ev.type == EventType.KeyDown && (ev.keyCode == KeyCode.Escape || ev.keyCode == KeyCode.E))
+            if (ev != null && ev.type == EventType.KeyDown &&
+                (ev.keyCode == KeyCode.Escape || ev.keyCode == InputBindings.GetBinding(ControlAction.Interact)))
             {
                 ev.Use();
                 uiMgr.SetState(UIState.InGameHUD);
@@ -164,15 +166,17 @@ namespace TomorrowsCrime.UI.Modals
             }
 
             // Action Buttons
+            string dossierTag = InputBindings.GetBracketTag(ControlAction.CaseDossier);
+            string interactLbl = InputBindings.GetKeyLabel(ControlAction.Interact);
             float btnWidth = (modalWidth - 92f) * 0.5f;
             Rect btnNotebook = new Rect(x + 36f, footerY, btnWidth, 42f);
-            if (UITheme.DrawLuxeButton(btnNotebook, UITheme.T("OPEN IN CASE DOSSIER  [TAB]", "مشاهده در پرونده کارآگاهی  [TAB]"), isPrimary: true))
+            if (UITheme.DrawLuxeButton(btnNotebook, UITheme.T($"OPEN IN CASE DOSSIER  {dossierTag}", $"مشاهده در پرونده کارآگاهی  {dossierTag}"), isPrimary: true))
             {
                 uiMgr.SetState(UIState.InvestigationNotebook);
             }
 
             Rect btnClose = new Rect(x + 46f + btnWidth, footerY, btnWidth, 42f);
-            if (UITheme.DrawLuxeButton(btnClose, UITheme.T("RESUME INVESTIGATION  [ESC / E]", "ادامه تحقیقات  [ESC / E]"), isPrimary: false))
+            if (UITheme.DrawLuxeButton(btnClose, UITheme.T($"RESUME INVESTIGATION  [ESC / {interactLbl}]", $"ادامه تحقیقات  [ESC / {interactLbl}]"), isPrimary: false))
             {
                 uiMgr.SetState(UIState.InGameHUD);
             }

@@ -188,6 +188,7 @@ namespace TomorrowsCrime.UI.Styling
         public static void DrawGoldHeader(Rect rect, string title, string subtitle = null)
         {
             // Decorative gold header plaque
+            ApplySkinFonts();
             DrawSolidRect(rect, ObsidianSurface);
             DrawBorder(rect, PolishedBrass, 1.5f);
 
@@ -268,7 +269,8 @@ namespace TomorrowsCrime.UI.Styling
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleCenter
             };
-            _luxeButtonLabelStyle.font = ActiveFont;
+            _boldStyles.Add(_luxeButtonLabelStyle);
+            EnsureFontForText(_luxeButtonLabelStyle, text);
             _luxeButtonLabelStyle.fontSize = isPrimary ? 14 : 13;
             _luxeButtonLabelStyle.normal.textColor = textColor;
 
@@ -322,6 +324,7 @@ namespace TomorrowsCrime.UI.Styling
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleLeft
             };
+            EnsureFont(_clockTimeStyle);
             _clockTimeStyle.normal.textColor = timeColor;
             GUI.Label(new Rect(textX, rect.y + 6f, textWidth, 26f), timeStr, _clockTimeStyle);
 
@@ -332,6 +335,7 @@ namespace TomorrowsCrime.UI.Styling
                 alignment = TextAnchor.MiddleLeft,
                 normal = { textColor = TextMuted }
             };
+            EnsureFont(_clockMetaStyle);
             GUI.Label(new Rect(textX, rect.y + 30f, textWidth, 16f), $"LOOP {loopIndex} • <color=#{ColorUtility.ToHtmlStringRGB(timeColor)}>{urgencyLabel}</color>", _clockMetaStyle);
 
             // Bottom Progress Bar
@@ -387,7 +391,7 @@ namespace TomorrowsCrime.UI.Styling
                         alignment = TextAnchor.MiddleCenter,
                         normal = { textColor = TextIvory }
                     };
-                    _reticlePromptStyle.font = ActiveFont;
+                    EnsureFontForText(_reticlePromptStyle, displayPrompt);
                     GUI.Label(promptRect, Shape(displayPrompt), _reticlePromptStyle);
                 }
             }
@@ -415,32 +419,95 @@ namespace TomorrowsCrime.UI.Styling
         private static GUIStyle _compactPrimaryButtonStyle;
         private static GUIStyle _photoFallbackStyle;
         private static readonly Dictionary<string, Texture2D> _visualAssetCache = new();
-        private static Font _bilingualFont;
-        private static bool _fontResolved;
+        private static readonly HashSet<GUIStyle> _boldStyles = new();
+        private static readonly HashSet<GUIStyle> _displayStyles = new();
 
-        /// <summary>
-        /// Dynamic OS TrueType font with complete Persian Presentation Forms A/B + Latin glyph coverage.
-        /// Guarantees crisp, zero-missing-glyph Persian & English rendering across all Unity IMGUI controls.
-        /// </summary>
-        public static Font ActiveFont
+        private static Font _persianRegularFont;
+        private static Font _persianBoldFont;
+        private static Font _englishDisplayFont;
+        private static Font _englishBodyFont;
+        private static Font _englishBoldFont;
+        private static bool _hasDedicatedPersianBold;
+        private static bool _hasDedicatedEnglishDisplay;
+        private static bool _hasDedicatedEnglishBold;
+        private static bool _fontsResolved;
+
+        private static Font LoadBundledFont(string resourcePath)
         {
-            get
+            Font loaded = Resources.Load<Font>(resourcePath);
+#if UNITY_EDITOR
+            if (loaded == null)
             {
-                if (!_fontResolved)
-                {
-                    _fontResolved = true;
-                    try
-                    {
-                        _bilingualFont = Font.CreateDynamicFontFromOSFont(new[] { "Tahoma", "Segoe UI", "Arial" }, 14);
-                    }
-                    catch
-                    {
-                        _bilingualFont = null;
-                    }
-                }
-                return _bilingualFont;
+                loaded = UnityEditor.AssetDatabase.LoadAssetAtPath<Font>("Assets/_Project/Resources/" + resourcePath + ".ttf");
+            }
+#endif
+            return loaded;
+        }
+
+        private static Font TryCreateOSFont(string[] familyNames, int size)
+        {
+            try
+            {
+                return Font.CreateDynamicFontFromOSFont(familyNames, size);
+            }
+            catch
+            {
+                return null;
             }
         }
+
+        private static void ResolveFonts()
+        {
+            if (_fontsResolved) return;
+            _fontsResolved = true;
+
+            // Persian: official SIL OFL Vazirmatn v33.003 static TTFs (full base + Presentation Forms A/B + digits)
+            _persianRegularFont = LoadBundledFont("Fonts/Vazirmatn-Regular");
+            _persianBoldFont = LoadBundledFont("Fonts/Vazirmatn-Bold");
+            _hasDedicatedPersianBold = _persianBoldFont != null;
+            if (_persianRegularFont == null)
+            {
+                _persianRegularFont = TryCreateOSFont(new[] { "Vazirmatn", "Tahoma", "Segoe UI", "Arial" }, 14);
+            }
+            if (_persianBoldFont == null)
+            {
+                _persianBoldFont = _persianRegularFont;
+            }
+
+            // English: 1928 Art Deco pairing — Cinzel Bold (display titles) + Lora Medium/Bold (literary body & UI)
+            _englishDisplayFont = LoadBundledFont("Fonts/Cinzel-Bold");
+            _hasDedicatedEnglishDisplay = _englishDisplayFont != null;
+            _englishBodyFont = LoadBundledFont("Fonts/Lora-Medium");
+            _englishBoldFont = LoadBundledFont("Fonts/Lora-Bold");
+            _hasDedicatedEnglishBold = _englishBoldFont != null;
+
+            if (_englishBodyFont == null)
+            {
+                _englishBodyFont = TryCreateOSFont(new[] { "Georgia", "Cambria", "Segoe UI", "Arial" }, 14);
+            }
+            if (_englishDisplayFont == null)
+            {
+                _englishDisplayFont = TryCreateOSFont(new[] { "Georgia", "Cambria", "Palatino Linotype", "Times New Roman" }, 18) ?? _englishBodyFont;
+            }
+            if (_englishBoldFont == null)
+            {
+                _englishBoldFont = _englishBodyFont;
+            }
+        }
+
+        public static Font PersianRegularFont { get { ResolveFonts(); return _persianRegularFont; } }
+        public static Font PersianBoldFont { get { ResolveFonts(); return _persianBoldFont; } }
+        public static Font EnglishDisplayFont { get { ResolveFonts(); return _englishDisplayFont; } }
+        public static Font EnglishBodyFont { get { ResolveFonts(); return _englishBodyFont; } }
+        public static Font EnglishBoldFont { get { ResolveFonts(); return _englishBoldFont; } }
+
+        public static Font ActiveDisplayFont => LocalizationManager.IsPersian ? PersianBoldFont : EnglishDisplayFont;
+        public static Font ActiveBoldFont => LocalizationManager.IsPersian ? PersianBoldFont : EnglishBoldFont;
+
+        /// <summary>
+        /// Active body font for the current game language (Vazirmatn in Persian, Lora in English).
+        /// </summary>
+        public static Font ActiveFont => LocalizationManager.IsPersian ? PersianRegularFont : EnglishBodyFont;
 
         public static string T(string english, string persian, int wrapChars = 0)
         {
@@ -452,12 +519,104 @@ namespace TomorrowsCrime.UI.Styling
             return LocalizationManager.ShapeIfNeeded(text, wrapChars);
         }
 
-        public static GUIStyle EnsureFont(GUIStyle style)
+        /// <summary>
+        /// Syncs Unity's global IMGUI skin defaults (including TextField/TextArea) to the active language font.
+        /// </summary>
+        public static void ApplySkinFonts()
         {
-            if (style != null && ActiveFont != null && style.font != ActiveFont)
+            Font body = ActiveFont;
+            if (body == null) return;
+            GUISkin skin = null;
+            try { skin = GUI.skin; } catch { return; }
+            if (skin == null) return;
+
+            if (skin.label != null && skin.label.font != body) skin.label.font = body;
+            if (skin.button != null && skin.button.font != body) skin.button.font = body;
+            if (skin.box != null && skin.box.font != body) skin.box.font = body;
+            if (skin.textField != null && skin.textField.font != body) skin.textField.font = body;
+            if (skin.textArea != null && skin.textArea.font != body) skin.textArea.font = body;
+        }
+
+        private static void ApplyFontToStyle(GUIStyle style, bool usePersian, bool isDisplay, bool isBold)
+        {
+            ResolveFonts();
+            Font target;
+            bool isNativeBoldAsset;
+
+            if (usePersian)
             {
-                style.font = ActiveFont;
+                bool wantBold = isDisplay || isBold;
+                target = wantBold ? _persianBoldFont : _persianRegularFont;
+                isNativeBoldAsset = wantBold && _hasDedicatedPersianBold;
             }
+            else if (isDisplay)
+            {
+                target = _englishDisplayFont;
+                isNativeBoldAsset = _hasDedicatedEnglishDisplay;
+            }
+            else if (isBold)
+            {
+                target = _englishBoldFont;
+                isNativeBoldAsset = _hasDedicatedEnglishBold;
+            }
+            else
+            {
+                target = _englishBodyFont;
+                isNativeBoldAsset = false;
+            }
+
+            if (target != null && style.font != target)
+            {
+                style.font = target;
+            }
+
+            // Avoid FreeType synthetic double-bold smearing when a dedicated Bold TTF asset is assigned
+            if (isNativeBoldAsset)
+            {
+                if ((style.fontStyle & FontStyle.Bold) != 0)
+                {
+                    style.fontStyle &= ~FontStyle.Bold;
+                }
+            }
+            else if (isBold || isDisplay)
+            {
+                if ((style.fontStyle & FontStyle.Bold) == 0)
+                {
+                    style.fontStyle |= FontStyle.Bold;
+                }
+            }
+        }
+
+        public static GUIStyle EnsureFont(GUIStyle style, bool isDisplay = false)
+        {
+            if (style == null) return null;
+            if (isDisplay) _displayStyles.Add(style);
+            if ((style.fontStyle & FontStyle.Bold) != 0) _boldStyles.Add(style);
+
+            ApplyFontToStyle(
+                style,
+                usePersian: LocalizationManager.IsPersian,
+                isDisplay: _displayStyles.Contains(style),
+                isBold: _boldStyles.Contains(style));
+            return style;
+        }
+
+        /// <summary>
+        /// Selects Vazirmatn whenever the active language is Persian OR the text itself contains RTL glyphs
+        /// (ensuring language toggle buttons like "فارسی" always render cleanly even in English mode).
+        /// </summary>
+        public static GUIStyle EnsureFontForText(GUIStyle style, string text, bool isDisplay = false)
+        {
+            if (style == null) return null;
+            if (isDisplay) _displayStyles.Add(style);
+            if ((style.fontStyle & FontStyle.Bold) != 0) _boldStyles.Add(style);
+
+            bool usePersian = LocalizationManager.IsPersian || PersianTextShaper.ContainsRtl(text);
+            ApplyFontToStyle(
+                style,
+                usePersian: usePersian,
+                isDisplay: _displayStyles.Contains(style),
+                isBold: _boldStyles.Contains(style));
             return style;
         }
 
@@ -473,7 +632,7 @@ namespace TomorrowsCrime.UI.Styling
                     alignment = TextAnchor.MiddleLeft
                 };
                 _titleStyle.alignment = LocalizationManager.IsPersian ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft;
-                return EnsureFont(_titleStyle);
+                return EnsureFont(_titleStyle, isDisplay: true);
             }
         }
 
@@ -756,7 +915,9 @@ namespace TomorrowsCrime.UI.Styling
                     wordWrap = true,
                     normal = { textColor = TextGold }
                 };
-                GUI.Label(rect, fallbackCaption.ToUpper(), _photoFallbackStyle);
+                string captionDisplay = LocalizationManager.IsPersian ? fallbackCaption : fallbackCaption.ToUpper();
+                EnsureFontForText(_photoFallbackStyle, captionDisplay);
+                GUI.Label(rect, captionDisplay, _photoFallbackStyle);
             }
             DrawBorder(rect, isSelected ? BrassHighlight : new Color(PolishedBrass.r, PolishedBrass.g, PolishedBrass.b, 0.65f), isSelected ? 2.5f : 1.25f);
         }

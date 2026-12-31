@@ -5,6 +5,7 @@ using UnityEngine;
 using TomorrowsCrime.Core;
 using TomorrowsCrime.Investigation;
 using TomorrowsCrime.Localization;
+using TomorrowsCrime.Settings;
 using TomorrowsCrime.Simulation;
 using TomorrowsCrime.UI.Core;
 using TomorrowsCrime.UI.Styling;
@@ -90,6 +91,7 @@ namespace TomorrowsCrime.UI.Notebook
             var uiMgr = UIManager.Instance;
             if (uiMgr == null || uiMgr.CurrentState != UIState.InvestigationNotebook) return;
 
+            UITheme.ApplySkinFonts();
             // Full screen backdrop
             Rect fullScreen = new Rect(0, 0, Screen.width, Screen.height);
             UITheme.DrawSolidRect(fullScreen, UITheme.MeridianMidnight);
@@ -136,7 +138,7 @@ namespace TomorrowsCrime.UI.Notebook
                 fontSize = 15,
                 normal = { textColor = UITheme.BrassHighlight }
             };
-            UITheme.EnsureFont(_topBarTitleStyle);
+            UITheme.EnsureFont(_topBarTitleStyle, isDisplay: true);
             _topBarTitleStyle.alignment = TextAnchor.MiddleLeft;
             GUI.Label(titleRect,
                 UITheme.T("MERIDIAN HOUSE <size=12><color=#D4AF37>• CASE DOSSIER</color></size>",
@@ -192,7 +194,7 @@ namespace TomorrowsCrime.UI.Notebook
             DrawSectionTab(UITheme.T("Field Notes", "یادداشت‌های کارآگاه"), NotebookSection.FieldNotes);
 
             GUILayout.Space(14f);
-            DrawSectionTab(UITheme.T("★ Make Accusation", "★ ثبت اتهام نهایی"), NotebookSection.AccusationBoard, isHighlight: true);
+            DrawSectionTab(UITheme.T("• Make Accusation", "• ثبت اتهام نهایی"), NotebookSection.AccusationBoard, isHighlight: true);
 
             GUILayout.EndArea();
         }
@@ -303,10 +305,11 @@ namespace TomorrowsCrime.UI.Notebook
 
             if (filtered.Count == 0)
             {
+                string interactTag = InputBindings.GetBracketTag(ControlAction.Interact);
                 DrawEmptyState(
                     UITheme.T("NO CLUES CATALOGED", "هیچ سرنخی ثبت نشده است"),
-                    UITheme.T("Investigate hotel rooms in first-person mode. Press [E] on objects to inspect and catalog clues.",
-                              "اتاق‌های هتل را بررسی کنید و برای ثبت مدارک روی اشیا کلید [E] را بزنید."));
+                    UITheme.T($"Investigate hotel rooms in first-person mode. Press {interactTag} on objects to inspect and catalog clues.",
+                              $"اتاق‌های هتل را بررسی کنید و برای ثبت مدارک روی اشیا کلید {interactTag} را بزنید."));
             }
             else
             {
@@ -355,7 +358,7 @@ namespace TomorrowsCrime.UI.Notebook
                     GUILayout.Label(UITheme.T($"Case Log • {record.GetFormattedTimestamp()}", $"ثبت‌شده • {record.GetFormattedTimestamp()}"), UITheme.BodyMutedStyle, GUILayout.Height(26f));
                     GUILayout.FlexibleSpace();
 
-                    string inspBtn = isSelected ? UITheme.T("★ Selected", "★ انتخاب‌شده") : UITheme.T("Inspect", "بررسی");
+                    string inspBtn = isSelected ? UITheme.T("• Selected", "• انتخاب‌شده") : UITheme.T("Inspect", "بررسی");
                     if (GUILayout.Button(inspBtn, isSelected ? UITheme.CompactPrimaryButtonStyle : UITheme.CompactButtonStyle, GUILayout.Width(94f), GUILayout.Height(26f)))
                     {
                         _selectedEvidenceId = def.EvidenceId;
@@ -535,12 +538,12 @@ namespace TomorrowsCrime.UI.Notebook
             GUILayout.BeginVertical(GUILayout.Width(rect.width * 0.38f));
             GUILayout.Label(UITheme.T("Source Clue:", "سرنخ مبدأ:"), UITheme.BodyMutedStyle);
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("◀", UITheme.ButtonStyle, GUILayout.Width(26f), GUILayout.Height(24f)))
+            if (GUILayout.Button("«", UITheme.ButtonStyle, GUILayout.Width(26f), GUILayout.Height(24f)))
             {
                 _sourceClueIndex = (_sourceClueIndex - 1 + discovered.Count) % discovered.Count;
             }
             GUILayout.Box(UITheme.Shape(UITheme.FormatReadableText(sourceClue.DisplayName)), UITheme.CardSelectedStyle, GUILayout.Height(24f));
-            if (GUILayout.Button("▶", UITheme.ButtonStyle, GUILayout.Width(26f), GUILayout.Height(24f)))
+            if (GUILayout.Button("»", UITheme.ButtonStyle, GUILayout.Width(26f), GUILayout.Height(24f)))
             {
                 _sourceClueIndex = (_sourceClueIndex + 1) % discovered.Count;
             }
@@ -563,12 +566,12 @@ namespace TomorrowsCrime.UI.Notebook
             GUILayout.BeginVertical(GUILayout.Width(rect.width * 0.38f));
             GUILayout.Label(UITheme.T("Target Clue:", "سرنخ مقصد:"), UITheme.BodyMutedStyle);
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("◀", UITheme.ButtonStyle, GUILayout.Width(26f), GUILayout.Height(24f)))
+            if (GUILayout.Button("«", UITheme.ButtonStyle, GUILayout.Width(26f), GUILayout.Height(24f)))
             {
                 _targetClueIndex = (_targetClueIndex - 1 + discovered.Count) % discovered.Count;
             }
             GUILayout.Box(UITheme.Shape(UITheme.FormatReadableText(targetClue.DisplayName)), UITheme.CardSelectedStyle, GUILayout.Height(24f));
-            if (GUILayout.Button("▶", UITheme.ButtonStyle, GUILayout.Width(26f), GUILayout.Height(24f)))
+            if (GUILayout.Button("»", UITheme.ButtonStyle, GUILayout.Width(26f), GUILayout.Height(24f)))
             {
                 _targetClueIndex = (_targetClueIndex + 1) % discovered.Count;
             }
@@ -850,7 +853,7 @@ namespace TomorrowsCrime.UI.Notebook
 
             // Final Submit Button
             if (UITheme.DrawLuxeButton(new Rect(0, rect.height - 38f, rect.width, 36f),
-                UITheme.T("★ SUBMIT FORMAL ACCUSATION & CONFRONT CULPRIT", "★ ثبت اتهام رسمی و دستگیری قاتل"), isPrimary: true))
+                UITheme.T("• SUBMIT FORMAL ACCUSATION & CONFRONT CULPRIT", "• ثبت اتهام رسمی و دستگیری قاتل"), isPrimary: true))
             {
                 if (CaseAccusationService.Instance != null)
                 {

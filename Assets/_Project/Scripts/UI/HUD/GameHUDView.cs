@@ -3,6 +3,7 @@ using TomorrowsCrime.Core;
 using TomorrowsCrime.Investigation;
 using TomorrowsCrime.Localization;
 using TomorrowsCrime.Player;
+using TomorrowsCrime.Settings;
 using TomorrowsCrime.Simulation;
 using TomorrowsCrime.UI.Core;
 using TomorrowsCrime.UI.Styling;
@@ -44,6 +45,7 @@ namespace TomorrowsCrime.UI.HUD
         private CluedoProgressSnapshot _cachedProgress;
         private int _cachedEvCount = -1;
         private int _cachedObsCount = -1;
+        private int _cachedBindingsVersion = -1;
         private GameLanguage _cachedProgressLang = GameLanguage.English;
         private float _progressRefreshTimer;
 
@@ -72,8 +74,8 @@ namespace TomorrowsCrime.UI.HUD
                 _rewindVignetteTimer -= Time.deltaTime;
             }
 
-            // [J] toggles the compact non-spoiler Cluedo objective strip for players who prefer pure HUD minimalism
-            if (Input.GetKeyDown(KeyCode.J) && (UIManager.Instance == null || !UIManager.Instance.IsModalOpen))
+            // Toggles the compact non-spoiler Cluedo objective strip for players who prefer pure HUD minimalism
+            if (InputBindings.GetKeyDown(ControlAction.ToggleLeadsBar) && (UIManager.Instance == null || !UIManager.Instance.IsModalOpen))
             {
                 _showObjectiveStrip = !_showObjectiveStrip;
             }
@@ -141,7 +143,7 @@ namespace TomorrowsCrime.UI.HUD
                     alignment = TextAnchor.MiddleCenter,
                     fontSize = 15
                 };
-                UITheme.EnsureFont(_bannerTitleStyle);
+                UITheme.EnsureFont(_bannerTitleStyle, isDisplay: true);
                 _bannerTitleStyle.alignment = TextAnchor.MiddleCenter;
                 _bannerTitleStyle.normal.textColor = new Color(UITheme.BrassHighlight.r, UITheme.BrassHighlight.g, UITheme.BrassHighlight.b, bannerAlpha);
                 GUI.Label(new Rect(bx, by + 10f, bannerWidth, 26f),
@@ -227,6 +229,7 @@ namespace TomorrowsCrime.UI.HUD
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleLeft
             };
+            UITheme.EnsureFont(_timerStyle);
             _timerStyle.normal.textColor = timeColor;
             GUI.Label(timerRect, timeStr, _timerStyle);
 
@@ -248,8 +251,8 @@ namespace TomorrowsCrime.UI.HUD
             _locStyle.alignment = TextAnchor.MiddleRight;
             string displayRoom = roomName.Length > 38 ? roomName.Substring(0, 35) + "..." : roomName;
             string roomDisplayFinal = LocalizationManager.IsPersian
-                ? UITheme.Shape($"<color=#{ColorUtility.ToHtmlStringRGB(UITheme.PeacockTeal)}>●</color> {displayRoom}")
-                : $"<color=#{ColorUtility.ToHtmlStringRGB(UITheme.PeacockTeal)}>●</color> {displayRoom.ToUpper()}";
+                ? UITheme.Shape($"<color=#{ColorUtility.ToHtmlStringRGB(UITheme.PeacockTeal)}>•</color> {displayRoom}")
+                : $"<color=#{ColorUtility.ToHtmlStringRGB(UITheme.PeacockTeal)}>•</color> {displayRoom.ToUpper()}";
             GUI.Label(locRect, roomDisplayFinal, _locStyle);
 
             // Bottom edge: 2.5px timer progress indicator
@@ -264,14 +267,16 @@ namespace TomorrowsCrime.UI.HUD
                 var knowledge = InvestigationKnowledgeService.Instance;
                 int evCount = knowledge != null ? knowledge.EvidenceCount : 0;
                 int obsCount = knowledge != null ? knowledge.ObservationCount : 0;
+                int bindingsVer = InputBindings.BindingsVersion;
                 GameLanguage curLang = LocalizationManager.CurrentLanguage;
                 _progressRefreshTimer -= Time.unscaledDeltaTime;
-                if (evCount != _cachedEvCount || obsCount != _cachedObsCount || curLang != _cachedProgressLang || _progressRefreshTimer <= 0f)
+                if (evCount != _cachedEvCount || obsCount != _cachedObsCount || curLang != _cachedProgressLang || bindingsVer != _cachedBindingsVersion || _progressRefreshTimer <= 0f)
                 {
                     _cachedProgress = CaseGuidanceService.EvaluateProgress();
                     _cachedEvCount = evCount;
                     _cachedObsCount = obsCount;
                     _cachedProgressLang = curLang;
+                    _cachedBindingsVersion = bindingsVer;
                     _progressRefreshTimer = 0.5f;
                 }
                 var snap = _cachedProgress;
@@ -296,9 +301,10 @@ namespace TomorrowsCrime.UI.HUD
 
                 string tealHex = ColorUtility.ToHtmlStringRGB(UITheme.PeacockTeal);
                 string brassHex = ColorUtility.ToHtmlStringRGB(UITheme.BrassHighlight);
+                string arthurTag = InputBindings.GetBracketTag(ControlAction.AskArthur);
                 string objText = LocalizationManager.IsPersian
-                    ? UITheme.Shape($"<color=#{tealHex}>سرنخ‌های کلیدو [{snap.CompletedPillars}/4]</color>  •  {snap.NextObjectiveShort}  •  <color=#{brassHex}>[H] دستیار آرتور</color>")
-                    : $"<color=#{tealHex}>CLUEDO LEADS [{snap.CompletedPillars}/4]</color>  •  {snap.NextObjectiveShort}  •  <color=#{brassHex}>[H] Ask Arthur</color>";
+                    ? UITheme.Shape($"<color=#{tealHex}>سرنخ‌های کلیدو [{snap.CompletedPillars}/4]</color>  •  {snap.NextObjectiveShort}  •  <color=#{brassHex}>{arthurTag} دستیار آرتور</color>")
+                    : $"<color=#{tealHex}>CLUEDO LEADS [{snap.CompletedPillars}/4]</color>  •  {snap.NextObjectiveShort}  •  <color=#{brassHex}>{arthurTag} Ask Arthur</color>";
                 GUI.Label(stripRect, objText, _objectiveStripStyle);
             }
 
@@ -314,8 +320,8 @@ namespace TomorrowsCrime.UI.HUD
                 };
                 UITheme.EnsureFont(_crouchStyle);
                 string stanceText = _playerController.IsSeated
-                    ? UITheme.T("● SEATED", "● حالت نشسته")
-                    : UITheme.T("● CROUCHING", "● حالت خمیده");
+                    ? UITheme.T("• SEATED", "• حالت نشسته")
+                    : UITheme.T("• CROUCHING", "• حالت خمیده");
                 GUI.Label(new Rect(20f, Screen.height - 74f, 180f, 20f), stanceText, _crouchStyle);
             }
         }
@@ -358,7 +364,21 @@ namespace TomorrowsCrime.UI.HUD
         }
 
         /// <summary>
-        /// Sleek single-line perception toasts that do not obstruct the 3D world.
+        /// Computes dynamic toast box height so single- and multi-line notifications (including Persian
+        /// descenders and long partner hints) never clip vertically.
+        /// </summary>
+        public static float CalculateDynamicToastHeight(float titleHeight, float bodyHeight)
+        {
+            const float topPad = 8f;
+            const float bottomPad = 12f;
+            float safeTitle = Mathf.Max(0f, titleHeight);
+            float safeBody = Mathf.Max(0f, bodyHeight);
+            float midGap = (safeTitle > 0f && safeBody > 0f) ? 4f : 0f;
+            return Mathf.Max(56f, topPad + safeTitle + midGap + safeBody + bottomPad);
+        }
+
+        /// <summary>
+        /// Sleek perception and guidance toasts whose height dynamically adapts to fit full text without clipping.
         /// </summary>
         private void DrawNotificationToasts()
         {
@@ -370,15 +390,60 @@ namespace TomorrowsCrime.UI.HUD
 
             float startX = 20f;
             float startY = 98f;
-            float toastWidth = 370f;
-            float toastHeight = 66f;
+            float toastWidth = Mathf.Min(Mathf.Clamp(Screen.width * 0.36f, 370f, 480f), Screen.width - 40f);
+            float textWidth = Mathf.Max(160f, toastWidth - 24f);
             float gap = 8f;
+            bool isFa = LocalizationManager.IsPersian;
+            int wrapChars = Mathf.Max(36, Mathf.FloorToInt(textWidth / 7.8f));
 
+            _toastTitleStyle ??= new GUIStyle(UITheme.BodyStyle)
+            {
+                fontSize = 11,
+                fontStyle = FontStyle.Bold,
+                wordWrap = true,
+                richText = true
+            };
+            UITheme.EnsureFont(_toastTitleStyle);
+            _toastTitleStyle.wordWrap = true;
+            _toastTitleStyle.richText = true;
+            _toastTitleStyle.alignment = isFa ? TextAnchor.UpperRight : TextAnchor.UpperLeft;
+
+            _toastMsgStyle ??= new GUIStyle(UITheme.BodyStyle)
+            {
+                fontSize = 12,
+                wordWrap = true,
+                richText = true
+            };
+            UITheme.EnsureFont(_toastMsgStyle);
+            _toastMsgStyle.wordWrap = true;
+            _toastMsgStyle.richText = true;
+            _toastMsgStyle.alignment = isFa ? TextAnchor.UpperRight : TextAnchor.UpperLeft;
+
+            float curY = startY;
             for (int i = 0; i < toasts.Count && i < 3; i++)
             {
                 var toast = toasts[i];
-                float y = startY + i * (toastHeight + gap);
-                Rect toastRect = new Rect(startX, y, toastWidth, toastHeight);
+                string rawTitle = toast.Title ?? "";
+                string titleDisplay = isFa
+                    ? UITheme.Shape(LocalizationManager.TranslateText(rawTitle), wrapChars: wrapChars)
+                    : rawTitle.ToUpper();
+                string rawMsg = toast.Message ?? "";
+                string msg = isFa
+                    ? UITheme.Shape(LocalizationManager.TranslateText(rawMsg), wrapChars: wrapChars)
+                    : rawMsg;
+
+                float titleH = string.IsNullOrEmpty(titleDisplay)
+                    ? 0f
+                    : Mathf.Max(18f, _toastTitleStyle.CalcHeight(new GUIContent(titleDisplay), textWidth));
+                float msgH = string.IsNullOrEmpty(msg)
+                    ? 0f
+                    : Mathf.Max(18f, _toastMsgStyle.CalcHeight(new GUIContent(msg), textWidth));
+                float toastHeight = CalculateDynamicToastHeight(titleH, msgH);
+
+                if (curY + toastHeight > Screen.height - 64f && i > 0)
+                    break;
+
+                Rect toastRect = new Rect(startX, curY, toastWidth, toastHeight);
 
                 float alpha = Mathf.Clamp01(toast.TimeRemaining / 0.4f);
                 Color surfaceColor = new Color(UITheme.ObsidianSurface.r, UITheme.ObsidianSurface.g, UITheme.ObsidianSurface.b, 0.94f * alpha);
@@ -387,39 +452,26 @@ namespace TomorrowsCrime.UI.HUD
                 UITheme.DrawSolidRect(toastRect, surfaceColor);
                 UITheme.DrawBorder(toastRect, new Color(UITheme.PolishedBrass.r, UITheme.PolishedBrass.g, UITheme.PolishedBrass.b, 0.45f * alpha), 1f);
 
-                // Left accent stripe
+                // Left accent stripe matching dynamic toast height
                 Color accent = new Color(toast.AccentColor.r, toast.AccentColor.g, toast.AccentColor.b, alpha);
-                UITheme.DrawSolidRect(new Rect(startX, y, 4f, toastHeight), accent);
+                UITheme.DrawSolidRect(new Rect(startX, curY, 4f, toastHeight), accent);
 
                 // Title
-                _toastTitleStyle ??= new GUIStyle(UITheme.BodyStyle)
+                if (titleH > 0f)
                 {
-                    fontSize = 11,
-                    fontStyle = FontStyle.Bold
-                };
-                UITheme.EnsureFont(_toastTitleStyle);
-                _toastTitleStyle.alignment = LocalizationManager.IsPersian ? TextAnchor.UpperRight : TextAnchor.UpperLeft;
-                _toastTitleStyle.normal.textColor = new Color(UITheme.BrassHighlight.r, UITheme.BrassHighlight.g, UITheme.BrassHighlight.b, alpha);
-                string rawTitle = toast.Title ?? "";
-                string titleDisplay = LocalizationManager.IsPersian
-                    ? UITheme.Shape(LocalizationManager.TranslateText(rawTitle))
-                    : rawTitle.ToUpper();
-                GUI.Label(new Rect(startX + 12f, y + 7f, toastWidth - 22f, 16f), titleDisplay, _toastTitleStyle);
+                    _toastTitleStyle.normal.textColor = new Color(UITheme.BrassHighlight.r, UITheme.BrassHighlight.g, UITheme.BrassHighlight.b, alpha);
+                    GUI.Label(new Rect(startX + 12f, curY + 8f, textWidth, titleH), titleDisplay, _toastTitleStyle);
+                }
 
-                // Body message (full readable height so wrapped lines never clip)
-                _toastMsgStyle ??= new GUIStyle(UITheme.BodyStyle)
+                // Body message with extra descender padding so bottom Persian glyphs never clip
+                if (msgH > 0f)
                 {
-                    fontSize = 11,
-                    wordWrap = true
-                };
-                UITheme.EnsureFont(_toastMsgStyle);
-                _toastMsgStyle.alignment = LocalizationManager.IsPersian ? TextAnchor.UpperRight : TextAnchor.UpperLeft;
-                _toastMsgStyle.normal.textColor = new Color(UITheme.TextIvory.r, UITheme.TextIvory.g, UITheme.TextIvory.b, alpha * 0.95f);
-                string rawMsg = toast.Message ?? "";
-                string msg = LocalizationManager.IsPersian
-                    ? UITheme.Shape(LocalizationManager.TranslateText(rawMsg), wrapChars: 48)
-                    : rawMsg;
-                GUI.Label(new Rect(startX + 12f, y + 24f, toastWidth - 22f, 36f), msg, _toastMsgStyle);
+                    float msgY = curY + 8f + titleH + (titleH > 0f ? 4f : 0f);
+                    _toastMsgStyle.normal.textColor = new Color(UITheme.TextIvory.r, UITheme.TextIvory.g, UITheme.TextIvory.b, alpha * 0.95f);
+                    GUI.Label(new Rect(startX + 12f, msgY, textWidth, msgH + 6f), msg, _toastMsgStyle);
+                }
+
+                curY += toastHeight + gap;
             }
         }
 
@@ -453,29 +505,36 @@ namespace TomorrowsCrime.UI.HUD
             _pillStyle.alignment = TextAnchor.MiddleCenter;
 
             string brass = ColorUtility.ToHtmlStringRGB(UITheme.BrassHighlight);
+            string dossierTag = InputBindings.GetBracketTag(ControlAction.CaseDossier);
             string text = LocalizationManager.IsPersian
-                ? UITheme.Shape($"<color=#{brass}>[TAB]</color> پرونده ({evidenceCount} سرنخ)  •  <color=#{brass}>[ESC]</color> منو")
-                : $"<color=#{brass}>[TAB]</color> Dossier ({evidenceCount} Clues)  •  <color=#{brass}>[ESC]</color> Menu";
+                ? UITheme.Shape($"<color=#{brass}>{dossierTag}</color> پرونده ({evidenceCount} سرنخ)  •  <color=#{brass}>[ESC]</color> منو")
+                : $"<color=#{brass}>{dossierTag}</color> Dossier ({evidenceCount} Clues)  •  <color=#{brass}>[ESC]</color> Menu";
             GUI.Label(pillRect, text, _pillStyle);
 
-            // Compact Detective Field Tools Strip at bottom left ([F] Torch, [RMB] Magnifier, [T] Pocket Watch)
+            // Compact Detective Field Tools Strip at bottom left
             bool torchOn = _playerController != null && _playerController.IsFlashlightOn;
             bool magOn = _playerController != null && _playerController.IsMagnifying;
             bool watchOn = _playerController != null && _playerController.IsCheckingWatch;
 
+            string fTag = InputBindings.GetBracketTag(ControlAction.Flashlight);
+            string mTag = InputBindings.GetBracketTag(ControlAction.Magnifier);
+            string tTag = InputBindings.GetBracketTag(ControlAction.PocketWatch);
+
             string activeHex = ColorUtility.ToHtmlStringRGB(UITheme.BrassHighlight);
             string idleHex = ColorUtility.ToHtmlStringRGB(UITheme.TextMuted);
             string torchTag = LocalizationManager.IsPersian
-                ? $"<color=#{(torchOn ? activeHex : idleHex)}>[F] چراغ‌قوه</color>"
-                : $"<color=#{(torchOn ? activeHex : idleHex)}>[F] Torch</color>";
+                ? $"<color=#{(torchOn ? activeHex : idleHex)}>{fTag} چراغ‌قوه</color>"
+                : $"<color=#{(torchOn ? activeHex : idleHex)}>{fTag} Torch</color>";
             string magTag = LocalizationManager.IsPersian
-                ? $"<color=#{(magOn ? activeHex : idleHex)}>[RMB] ذره‌بین</color>"
-                : $"<color=#{(magOn ? activeHex : idleHex)}>[RMB] Magnifier</color>";
+                ? $"<color=#{(magOn ? activeHex : idleHex)}>{mTag} ذره‌بین</color>"
+                : $"<color=#{(magOn ? activeHex : idleHex)}>{mTag} Magnifier</color>";
             string watchTag = LocalizationManager.IsPersian
-                ? $"<color=#{(watchOn ? activeHex : idleHex)}>[T] ساعت</color>"
-                : $"<color=#{(watchOn ? activeHex : idleHex)}>[T] Watch</color>";
+                ? $"<color=#{(watchOn ? activeHex : idleHex)}>{tTag} ساعت</color>"
+                : $"<color=#{(watchOn ? activeHex : idleHex)}>{tTag} Watch</color>";
 
-            Rect toolRect = new Rect(20f, Screen.height - height - 16f, 320f, height);
+            int rawToolChars = fTag.Length + mTag.Length + tTag.Length + (LocalizationManager.IsPersian ? 28 : 26);
+            float toolWidth = Mathf.Clamp(rawToolChars * 7.8f + 36f, 320f, Mathf.Min(520f, Screen.width - width - 56f));
+            Rect toolRect = new Rect(20f, Screen.height - height - 16f, toolWidth, height);
             UITheme.DrawShadow(toolRect, 3f, 0.38f);
             UITheme.DrawSolidRect(toolRect, new Color(UITheme.ObsidianSurface.r, UITheme.ObsidianSurface.g, UITheme.ObsidianSurface.b, 0.90f));
             UITheme.DrawBorder(toolRect, new Color(UITheme.PolishedBrass.r, UITheme.PolishedBrass.g, UITheme.PolishedBrass.b, 0.52f), 1f);
