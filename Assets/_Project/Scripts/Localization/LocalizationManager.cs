@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using TomorrowsCrime.Settings;
 
 namespace TomorrowsCrime.Localization
 {
@@ -111,6 +112,38 @@ namespace TomorrowsCrime.Localization
             // Dynamic prompt & phrase patterns
             string s = englishText.Trim();
 
+            string interactTag = InputBindings.GetBracketTag(ControlAction.Interact);
+            string knockTag = InputBindings.GetBracketTag(ControlAction.KnockDoor);
+            string grabTag = InputBindings.GetBracketTag(ControlAction.GrabProp);
+            string dropLbl = InputBindings.GetKeyLabel(ControlAction.DropProp);
+            string jumpLbl = InputBindings.GetKeyLabel(ControlAction.Jump);
+            string interactLbl = InputBindings.GetKeyLabel(ControlAction.Interact);
+            string fwdLbl = InputBindings.GetKeyLabel(ControlAction.MoveForward);
+
+            // Dynamic secondary / contextual action prompts preserving rebound keys
+            if (s.EndsWith("Knock on Door", StringComparison.OrdinalIgnoreCase))
+                return $"{knockTag} در زدن روی در";
+            if (s.EndsWith("Stand Up", StringComparison.OrdinalIgnoreCase))
+                return $"[{jumpLbl} / {interactLbl} / {fwdLbl}] بلند شدن";
+            if (s.Contains("Set Down") && s.Contains("Throw"))
+                return $"[LMB] پرتاب  •  [RMB / {dropLbl}] زمین گذاشتن  •  [Scroll] فاصله";
+            if (s.StartsWith(grabTag + " Pick Up ", StringComparison.OrdinalIgnoreCase))
+                return $"{grabTag} برداشتن " + TranslateDynamicTerms(s.Substring((grabTag + " Pick Up ").Length));
+            if (s.StartsWith("Pick Up ", StringComparison.OrdinalIgnoreCase))
+                return "برداشتن " + TranslateDynamicTerms(s.Substring("Pick Up ".Length));
+            if (s.StartsWith("Switch On ", StringComparison.OrdinalIgnoreCase))
+                return "روشن کردن " + TranslateDynamicTerms(s.Substring("Switch On ".Length));
+            if (s.StartsWith("Switch Off ", StringComparison.OrdinalIgnoreCase))
+                return "خاموش کردن " + TranslateDynamicTerms(s.Substring("Switch Off ".Length));
+            if (s.StartsWith("Search ", StringComparison.OrdinalIgnoreCase))
+                return "جست‌وجو در " + TranslateDynamicTerms(s.Substring("Search ".Length));
+            if (s.StartsWith("Try Handle: ", StringComparison.OrdinalIgnoreCase))
+                return "امتحان دستگیره: " + TranslateDynamicTerms(s.Substring("Try Handle: ".Length));
+            if (s.Contains("bolted shut") && s.Contains("to knock"))
+                return $"در قفل است. کارت کلید آن را پیدا کنید یا برای در زدن {knockTag} را بزنید.";
+            if (s.Contains("added to your bag") && s.Contains("to unlock"))
+                return $"کارت کلید به کیف پرونده اضافه شد. مقابل در قفل {interactTag} را بزنید.";
+
             // Interaction prompt patterns
             if (s.StartsWith("Question ", StringComparison.OrdinalIgnoreCase))
                 return "گفت‌وگو با " + TranslateProperName(s.Substring("Question ".Length));
@@ -127,17 +160,17 @@ namespace TomorrowsCrime.Localization
             if (s.StartsWith("Unlock ", StringComparison.OrdinalIgnoreCase))
                 return "باز کردن قفل " + TranslateDynamicTerms(s.Substring("Unlock ".Length));
             if (s.StartsWith("Call Elevator", StringComparison.OrdinalIgnoreCase))
-                return "فراخوانی آسانسور [E]";
+                return $"فراخوانی آسانسور {interactTag}";
             if (s.StartsWith("Press Floor ", StringComparison.OrdinalIgnoreCase))
                 return "رفتن به طبقه " + s.Substring("Press Floor ".Length);
-            if (s.StartsWith("Ring Reception Bell", StringComparison.OrdinalIgnoreCase))
-                return "زدن زنگ پذیرش [E]";
+            if (s.StartsWith("Ring Reception", StringComparison.OrdinalIgnoreCase))
+                return $"زدن زنگ پذیرش {interactTag}";
             if (s.StartsWith("Switch Lamp", StringComparison.OrdinalIgnoreCase) || s.StartsWith("Toggle Lamp", StringComparison.OrdinalIgnoreCase))
-                return "روشن/خاموش کردن چراغ [E]";
+                return $"روشن/خاموش کردن چراغ {interactTag}";
             if (s.StartsWith("Sit ", StringComparison.OrdinalIgnoreCase))
-                return "نشستن [E]";
+                return $"نشستن {interactTag}";
             if (s.StartsWith("Stand Up", StringComparison.OrdinalIgnoreCase))
-                return "بلند شدن [Space / E]";
+                return $"بلند شدن [{jumpLbl} / {interactLbl}]";
             if (s.EndsWith("'s alibi logged in Case Dossier.", StringComparison.OrdinalIgnoreCase))
                 return "اظهارات " + TranslateProperName(s.Substring(0, s.Length - "'s alibi logged in Case Dossier.".Length)) + " در پرونده ثبت شد.";
             if (s.StartsWith("Suspicious activity lead logged by ", StringComparison.OrdinalIgnoreCase))
@@ -254,9 +287,14 @@ namespace TomorrowsCrime.Localization
         public static string TranslateDynamicTerms(string raw)
         {
             if (string.IsNullOrEmpty(raw) || !IsPersian) return raw ?? string.Empty;
-            string s = raw;
+
+            // Translate structured multi-line briefings, parameterized evidence templates,
+            // scenario titles, forensic notes, and catalog items FIRST (before partial token replacement).
+            string s = TranslateEvidenceNarrative(raw);
 
             // Replace longer phrases first
+            foreach (var kvp in CasePhraseMap)
+                s = ReplaceCaseInsensitive(s, kvp.Key, kvp.Value);
             foreach (var kvp in RoomMap)
                 s = ReplaceCaseInsensitive(s, kvp.Key, kvp.Value);
             foreach (var kvp in WeaponMap)
@@ -267,7 +305,19 @@ namespace TomorrowsCrime.Localization
                 s = ReplaceCaseInsensitive(s, kvp.Key, kvp.Value);
 
             s = ReplaceCaseInsensitive(s, "Police Dispatch:", "گزارش پلیس:");
+            s = ReplaceCaseInsensitive(s, "Victim Body:", "جسد مقتول:");
             s = ReplaceCaseInsensitive(s, "Initial Forensics: Time & Access", "پزشکی قانونی اولیه: زمان و دسترسی");
+            s = ReplaceCaseInsensitive(s, "Forensic Trace Sample", "نمونه آثار پزشکی قانونی");
+            s = ReplaceCaseInsensitive(s, "Coroner's Preliminary Report", "گزارش اولیه پزشکی قانونی");
+            s = ReplaceCaseInsensitive(s, "Room 102 VIP Keycard", "کارت کلید ویژه اتاق 102");
+            s = ReplaceCaseInsensitive(s, "Room 102 Gold Keycard", "کارت کلید طلایی اتاق 102");
+            s = ReplaceCaseInsensitive(s, "Room 101 Brass Keycard", "کارت کلید برنجی اتاق 101");
+            s = ReplaceCaseInsensitive(s, "Room 103 Suite Keycard", "کارت کلید سوئیت اتاق 103");
+            s = ReplaceCaseInsensitive(s, "Executive Office Keycard", "کارت کلید دفتر مدیریت");
+            s = ReplaceCaseInsensitive(s, "Boiler Room Keycard", "کارت کلید موتورخانه");
+            s = ReplaceCaseInsensitive(s, "VIP Keycard", "کارت کلید ویژه");
+            s = ReplaceCaseInsensitive(s, "VIP Suite", "سوئیت ویژه");
+            s = ReplaceCaseInsensitive(s, "VIP", "ویژه");
             s = ReplaceCaseInsensitive(s, "Brass Keycard", "کارت کلید برنجی");
             s = ReplaceCaseInsensitive(s, "Brass Key", "کلید برنجی");
             s = ReplaceCaseInsensitive(s, "Keycard", "کارت کلید");
@@ -283,8 +333,442 @@ namespace TomorrowsCrime.Localization
             s = ReplaceCaseInsensitive(s, "West Wing", "بال غربی");
             s = ReplaceCaseInsensitive(s, "East Wing", "بال شرقی");
             s = ReplaceCaseInsensitive(s, "Central Hall", "تالار مرکزی");
+            s = ReplaceCaseInsensitive(s, "Detective Arrival", "ورود کارآگاه");
+            s = ReplaceCaseInsensitive(s, "Alibi Inquiry", "بررسی حضور در صحنه");
+            s = ReplaceCaseInsensitive(s, "Police Briefing", "گزارش پلیس");
+            s = ReplaceCaseInsensitive(s, "Forensic Analysis", "تحلیل پزشکی قانونی");
+            s = ReplaceCaseInsensitive(s, "Witness Interrogation", "بازجویی از شاهد");
+            // Also replace common UI keys/words safely in Persian strings
+            if (s.IndexOf("Meridian House", StringComparison.OrdinalIgnoreCase) >= 0)
+                s = ReplaceCaseInsensitive(s, "Meridian House", "هتل مریدین");
+            if (s.IndexOf("Preliminary forensics confirm", StringComparison.OrdinalIgnoreCase) >= 0)
+                s = ReplaceCaseInsensitive(s, "Preliminary forensics confirm", "بررسی‌های اولیه پزشکی قانونی تأیید می‌کند");
+            if (s.IndexOf("Case Dossier", StringComparison.OrdinalIgnoreCase) >= 0)
+                s = ReplaceCaseInsensitive(s, "Case Dossier", "پرونده کارآگاهی");
+            if (s.IndexOf("Room ", StringComparison.OrdinalIgnoreCase) >= 0)
+                s = ReplaceCaseInsensitive(s, "Room ", "اتاق ");
+            if (s.IndexOf("Suite ", StringComparison.OrdinalIgnoreCase) >= 0)
+                s = ReplaceCaseInsensitive(s, "Suite ", "سوئیت ");
             return s;
         }
+
+        /// <summary>
+        /// Translates multi-line case briefings, parameterized CrimeSceneBuilder templates,
+        /// all 6 CrimeScenarioGenerator narratives, RoomObjectPlacer catalog items, and
+        /// recorded observation logs into pure literary Persian.
+        /// </summary>
+        public static string TranslateEvidenceNarrative(string raw)
+        {
+            if (string.IsNullOrEmpty(raw) || !IsPersian) return raw ?? string.Empty;
+
+            if (raw.IndexOf('\n') >= 0)
+            {
+                string[] lines = raw.Split('\n');
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    lines[i] = TranslateSingleEvidenceLine(lines[i].TrimEnd('\r'));
+                }
+                return string.Join("\n", lines);
+            }
+
+            return TranslateSingleEvidenceLine(raw);
+        }
+
+        private static string TranslateSingleEvidenceLine(string line)
+        {
+            if (string.IsNullOrWhiteSpace(line)) return line ?? string.Empty;
+            string t = line.Trim();
+
+            // Exact match against full evidence/catalog/scenario map
+            if (ExactTranslations.TryGetValue(t, out string exact)) return exact;
+            if (CasePhraseMap.TryGetValue(t, out string exactCase)) return exactCase;
+
+            // --- MULTI-LINE BRIEFING HEADERS (CrimeSceneBuilder.PrepopulateCrimeSceneFacts) ---
+            if (t.StartsWith("CASE BRIEFING:", StringComparison.OrdinalIgnoreCase))
+                return "خلاصه پرونده: " + TranslateDynamicTerms(t.Substring("CASE BRIEFING:".Length).Trim());
+            if (t.StartsWith("VICTIM:", StringComparison.OrdinalIgnoreCase))
+                return "مقتول: " + TranslateDynamicTerms(t.Substring("VICTIM:".Length).Trim());
+            if (t.StartsWith("LOCATION:", StringComparison.OrdinalIgnoreCase))
+                return "محل وقوع جرم: " + TranslateDynamicTerms(t.Substring("LOCATION:".Length).Trim());
+            if (t.StartsWith("PRELIMINARY METHOD:", StringComparison.OrdinalIgnoreCase))
+                return "روش احتمالی قتل: " + TranslateDynamicTerms(t.Substring("PRELIMINARY METHOD:".Length).Trim());
+            if (t.StartsWith("SCENE NOTES:", StringComparison.OrdinalIgnoreCase))
+                return "یادداشت‌های صحنه: " + TranslateDynamicTerms(t.Substring("SCENE NOTES:".Length).Trim());
+            if (t.StartsWith("OBJECTIVE:", StringComparison.OrdinalIgnoreCase))
+                return "هدف پرونده: " + TranslateDynamicTerms(t.Substring("OBJECTIVE:".Length).Trim());
+
+            // --- PARAMETERIZED EVIDENCE TITLES ---
+            if (t.StartsWith("Police Dispatch:", StringComparison.OrdinalIgnoreCase))
+                return "گزارش پلیس: " + TranslateProperName(t.Substring("Police Dispatch:".Length).Trim());
+            if (t.StartsWith("Victim Body:", StringComparison.OrdinalIgnoreCase))
+                return "جسد مقتول: " + TranslateProperName(t.Substring("Victim Body:".Length).Trim());
+
+            // --- PARAMETERIZED CRIME SCENE DESCRIPTIONS (Regex) ---
+            // "Initial dispatch log for '<title>' in <room>."
+            var m = System.Text.RegularExpressions.Regex.Match(
+                t, @"^Initial dispatch log for '(.+?)' in (.+?)\.?$",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (m.Success)
+            {
+                return $"گزارش اولیه اعزام پلیس برای پرونده «{TranslateDynamicTerms(m.Groups[1].Value)}» در {TranslateDynamicTerms(m.Groups[2].Value)}.";
+            }
+
+            // "Crime occurred around <time>; room required '<key>'."
+            m = System.Text.RegularExpressions.Regex.Match(
+                t, @"^Crime occurred around ([0-9:]+);\s*room required '(.+?)'\.?$",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (m.Success)
+            {
+                return $"زمان تقریبی وقوع جرم حوالی {m.Groups[1].Value} است؛ ورود به اتاق نیازمند «{TranslateDynamicTerms(m.Groups[2].Value)}» بوده است.";
+            }
+
+            // "The body of <victim> discovered in <room>."
+            m = System.Text.RegularExpressions.Regex.Match(
+                t, @"^The body of (.+?) discovered in (.+?)\.?$",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (m.Success)
+            {
+                return $"جسد {TranslateProperName(m.Groups[1].Value)} در {TranslateDynamicTerms(m.Groups[2].Value)} کشف شد.";
+            }
+
+            // "Preliminary forensics confirm <victim> was killed in <room>. Entry required access key '<key>'. Three police officers are currently securing the scene."
+            m = System.Text.RegularExpressions.Regex.Match(
+                t, @"^Preliminary forensics confirm (.+?) was killed in (.+?)\.\s*Entry required access key '(.+?)'\.\s*Three police officers are currently securing the scene\.?$",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (m.Success)
+            {
+                return $"بررسی‌های اولیه پزشکی قانونی تأیید می‌کند {TranslateProperName(m.Groups[1].Value)} در {TranslateDynamicTerms(m.Groups[2].Value)} به قتل رسیده است. ورود به اتاق نیازمند «{TranslateDynamicTerms(m.Groups[3].Value)}» بوده است. سه مأمور پلیس در حال حاضر صحنه را ایمن کرده‌اند.";
+            }
+
+            // "Coroner inspection of <victim>: Cause of death consistent with <method>. <summary> Estimated time of death: ~<time> into the evening."
+            m = System.Text.RegularExpressions.Regex.Match(
+                t, @"^Coroner inspection of (.+?):\s*Cause of death consistent with (.+?)\.\s*(.+?)\s*Estimated time of death:\s*~?([0-9:]+) into the evening\.?$",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (m.Success)
+            {
+                return $"معاینه پزشکی قانونی {TranslateProperName(m.Groups[1].Value)}: علت مرگ منطبق با {TranslateDynamicTerms(m.Groups[2].Value)} است. {TranslateDynamicTerms(m.Groups[3].Value)} زمان تخمینی مرگ: حدود {m.Groups[4].Value} پس از آغاز شب.";
+            }
+
+            // "Preliminary scene notes for <title>."
+            m = System.Text.RegularExpressions.Regex.Match(
+                t, @"^Preliminary scene notes for (.+?)\.?$",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (m.Success)
+            {
+                return $"یادداشت‌های اولیه صحنه جرم برای پرونده «{TranslateDynamicTerms(m.Groups[1].Value)}».";
+            }
+
+            // "Preliminary Report (<title>): Victim <victim> found in <room>. Method: <method>. Key/Access required for room: <key>. Officers on scene are conducting perimeter interviews."
+            m = System.Text.RegularExpressions.Regex.Match(
+                t, @"^Preliminary Report \((.+?)\):\s*Victim (.+?) found in (.+?)\.\s*Method:\s*(.+?)\.\s*Key/Access required for room:\s*(.+?)\.\s*Officers on scene are conducting perimeter interviews\.?$",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (m.Success)
+            {
+                return $"گزارش اولیه ({TranslateDynamicTerms(m.Groups[1].Value)}): جسد {TranslateProperName(m.Groups[2].Value)} در {TranslateDynamicTerms(m.Groups[3].Value)} کشف شد. روش قتل: {TranslateDynamicTerms(m.Groups[4].Value)}. کلید موردنیاز برای ورود: {TranslateDynamicTerms(m.Groups[5].Value)}. مأموران حاضر در صحنه مشغول بازجویی از شاهدان پیرامون هستند.";
+            }
+
+            // "Forensic Detail: <summary> Weapon Match: <weaponNote>"
+            m = System.Text.RegularExpressions.Regex.Match(
+                t, @"^Forensic Detail:\s*(.+?)\s*Weapon Match:\s*(.+)$",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (m.Success)
+            {
+                return $"جزئیات پزشکی قانونی: {TranslateDynamicTerms(m.Groups[1].Value)} تطابق سلاح: {TranslateDynamicTerms(m.Groups[2].Value)}";
+            }
+
+            // "Arrived at <room>. Victim <victim> found deceased (<method>). Police perimeter established."
+            m = System.Text.RegularExpressions.Regex.Match(
+                t, @"^Arrived at (.+?)\.\s*Victim (.+?) found deceased \((.+?)\)\.\s*Police perimeter established\.?$",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (m.Success)
+            {
+                return $"ورود به {TranslateDynamicTerms(m.Groups[1].Value)}. جسد {TranslateProperName(m.Groups[2].Value)} کشف شد ({TranslateDynamicTerms(m.Groups[3].Value)}). محدوده امنیتی پلیس برقرار شده است.";
+            }
+
+            // "TESTIMONY: <name> stated: "<stmt>""
+            m = System.Text.RegularExpressions.Regex.Match(
+                t, @"^TESTIMONY:\s*(.+?)\s*stated:\s*""(.+)""$",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (m.Success)
+            {
+                return $"اظهارات {TranslateProperName(m.Groups[1].Value)}: «{TranslateText(m.Groups[2].Value)}»";
+            }
+
+            // "LEAD: <name> observed: "<stmt>""
+            m = System.Text.RegularExpressions.Regex.Match(
+                t, @"^LEAD:\s*(.+?)\s*observed:\s*""(.+)""$",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (m.Success)
+            {
+                return $"سرنخ از {TranslateProperName(m.Groups[1].Value)}: «{TranslateText(m.Groups[2].Value)}»";
+            }
+
+            // "POLICE BRIEFING (<name>): Victim <victim> murdered in <room> via <method>."
+            m = System.Text.RegularExpressions.Regex.Match(
+                t, @"^POLICE BRIEFING \((.+?)\):\s*Victim (.+?) murdered in (.+?) via (.+?)\.?$",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (m.Success)
+            {
+                return $"گزارش پلیس ({TranslateProperName(m.Groups[1].Value)}): مقتول {TranslateProperName(m.Groups[2].Value)} در {TranslateDynamicTerms(m.Groups[3].Value)} با روش {TranslateDynamicTerms(m.Groups[4].Value)} به قتل رسیده است.";
+            }
+
+            // "FORENSICS (<name>): <method> — <note>"
+            m = System.Text.RegularExpressions.Regex.Match(
+                t, @"^FORENSICS \((.+?)\):\s*(.+?)\s*[—-]\s*(.+)$",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (m.Success)
+            {
+                return $"پزشکی قانونی ({TranslateProperName(m.Groups[1].Value)}): {TranslateDynamicTerms(m.Groups[2].Value)} — {TranslateDynamicTerms(m.Groups[3].Value)}";
+            }
+
+            return t;
+        }
+
+        // =====================================================================
+        // CASE TITLES, SCENARIO FORENSICS, MOTIVES & CATALOG ITEMS (EN -> FA)
+        // =====================================================================
+        private static readonly Dictionary<string, string> CasePhraseMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            // --- 6 SCENARIO TITLES ---
+            ["The Cyanide Draught of Madame Valerie"] = "جرعه سیانور مادام والری",
+            ["The Scullery Cleaver Vendetta"] = "انتقام ساطور آشپزخانه",
+            ["The Bloodline Candlestick Tragedy"] = "تراژدی شمعدان خاندان",
+            ["The Boiler Room Sabotage"] = "خرابکاری در موتورخانه",
+            ["The Stolen Contraband Jewels"] = "جواهرات قاچاق دزدیده‌شده",
+            ["The Tabloid Blackmail Exposé"] = "افشاگری باج‌گیری روزنامه‌ای",
+
+            // --- COMMON BRIEFING SENTENCES ---
+            ["Examine the body, question the officers on scene and hotel suspects, and submit your accusation within 20 minutes."]
+                = "جسد را معاینه کنید، از مأموران صحنه و مظنونان هتل بازجویی نمایید و ظرف ۲۰ دقیقه اتهام نهایی خود را ثبت کنید.",
+            ["Physical residue collected beside the victim's body."]
+                = "بقایای فیزیکی جمع‌آوری‌شده از کنار جسد مقتول.",
+            ["Three police officers are currently securing the scene."]
+                = "سه مأمور پلیس در حال حاضر صحنه را ایمن کرده‌اند.",
+            ["Officers on scene are conducting perimeter interviews."]
+                = "مأموران حاضر در صحنه مشغول بازجویی از شاهدان پیرامون هستند.",
+
+            // --- 6 SCENARIO MOTIVES ---
+            ["Blackmail Silence: Madame Valerie discovered Pierre selling duplicate guest safe keys and threatened ruin."]
+                = "حق‌السکوت و اخاذی: مادام والری متوجه شد پیر کلیدهای المثنای گاوصندوق مهمانان را می‌فروشد و تهدید به افشای او کرد.",
+            ["Financial Embezzlement: Adler pocketed the kitchen supplier payments and threatened Marcel with termination."]
+                = "اختلاس مالی: آدلر پول تأمین‌کنندگان آشپزخانه را بالا کشیده و مارسل را به اخراج تهدید کرده بود.",
+            ["Family Inheritance: Harrington was redrafting his last will to disinherit Dr. Sterling over gambling debts."]
+                = "ارث خانوادگی: هرینگتون در حال بازنویسی وصیت‌نامه خود بود تا دکتر استرلینگ را به‌خاطر بدهی‌های قمار از ارث محروم کند.",
+            ["Stolen Industrial Patents: Adler sold Otto's revolutionary pneumatic steam blueprints to a rival syndicate."]
+                = "سرقت حق اختراع: آدلر نقشه‌های پیشرفته دیگ بخار اتو را به یک شرکت رقیب فروخته بود.",
+            ["Contraband Jewels: Clara was caught prying open the jewelry vanity in Suite 102 for Valerie's diamond necklace."]
+                = "جواهرات قاچاق: کلارا هنگام باز کردن جعبه جواهرات سوئیت 102 برای سرقت گردنبند الماس والری لو رفت.",
+            ["Blackmail Silence: Harrington threatened to expose Monroe's forged press credentials to suppress her exposé."]
+                = "حق‌السکوت و اخاذی: هرینگتون تهدید کرد کارت خبرنگاری جعلی مونرو را افشا می‌کند تا مانع چاپ گزارشش شود.",
+
+            // --- 6 SCENARIO CLUE / WEAPON / MOTIVE SUMMARIES ---
+            ["Champagne coupe in Suite 102 contaminated with cyanide alkaloid."]
+                = "جام شامپاین در سوئیت 102 آلوده به آلکالوئید سیانور بوده است.",
+            ["Amber apothecary bottle with dropper hidden behind reception desk with bitter almond residue."]
+                = "شیشه دارویی کهربایی با قطره‌چکان و بقایای بوی بادام تلخ پشت میز پذیرش پنهان شده بود.",
+            ["Torn blackmail note demanding £500 in exchange for silence regarding stolen safe keys."]
+                = "یادداشت پاره‌شده اخاذی که ۵۰۰ پوند در ازای سکوت درباره کلیدهای دزدیده‌شده گاوصندوق مطالبه کرده است.",
+
+            ["Blunt laceration trauma on the victim matching a heavy French meat cleaver."]
+                = "جراحت عمیق بر بدن مقتول که با ضربه یک ساطور سنگین فرانسوی هم‌خوانی دارد.",
+            ["Rosewood-handled meat cleaver missing from the kitchen rack, wiped with a stained apron."]
+                = "ساطور با دسته چوب رز که از پایه آشپزخانه گم شده و با پیشبندی لکه‌دار پاک شده است.",
+            ["Accounting register detailing withheld staff salaries and Adler's offshore deposits."]
+                = "دفتر حسابداری که حقوق‌های معوق کارکنان و واریزهای مخفیانه آدلر را نشان می‌دهد.",
+
+            ["Bludgeoning trauma with brass oxide residues matching dining room candelabra."]
+                = "آثار ضربه سنگین همراه با بقایای اکسید برنج منطبق با شمعدان‌های تالار غذاخوری.",
+            ["Solid cast-brass Art Deco candlestick displaced from dining table to upper hallway table."]
+                = "شمعدان برنجی سنگین به سبک آرت دکو که از میز غذاخوری به میز راهروی بالا منتقل شده است.",
+            ["Torn draft of Harrington's will transferring the family estate to London charity."]
+                = "پیش‌نویس پاره‌شده وصیت‌نامه هرینگتون که املاک خانوادگی را به خیریه‌ای در لندن واگذار می‌کند.",
+
+            ["Victim struck behind the high-pressure boiler valves with heavy pipe tool."]
+                = "مقتول پشت شیرهای فشار قوی دیگ بخار با یک آچار لوله سنگین هدف ضربه قرار گرفته است.",
+            ["14-inch drop-forged steel pipe wrench with grease and impact striations."]
+                = "آچار لوله فولادی ۱۴ اینچی آغشته به گریس و آثار برخورد شدید.",
+            ["Confidential patent contract signed by Adler selling the hotel's boiler schematics."]
+                = "قرارداد محرمانه ثبت اختراع با امضای آدلر برای فروش نقشه‌های دیگ بخار هتل.",
+
+            ["Poisoned glass of water left by the bedside nightstand."]
+                = "لیوان آب مسموم‌شده روی میز پاتختی رها شده است.",
+            ["Apothecary vial stashed inside the housekeeping linen cart."]
+                = "شیشه دارویی پنهان‌شده درون چرخ حمل ملحفه‌های خانه‌داری.",
+            ["Pawn ticket signed by Clara Vance for an antique pearl brooch."]
+                = "رسید گروگذاری با امضای کلارا ونس برای یک سنجاق‌سینه مروارید عتیقه.",
+
+            ["Impact marks consistent with heavy brass base near Lord Harrington's writing desk."]
+                = "آثار ضربه منطبق با پایه سنگین برنجی در نزدیکی میز تحریر لرد هرینگتون.",
+            ["Candlestick with smudged fingerprint wax left near the door."]
+                = "شمعدانی با لکه اثر انگشت روی موم که کنار در رها شده است.",
+            ["Journalist draft exposing Harrington's secret offshore bribery operations."]
+                = "پیش‌نویس گزارش خبرنگاری که عملیات رشوه‌خواری پنهانی هرینگتون را افشا می‌کند.",
+
+            // --- ROOMOBJECTPLACER CATALOG (KEYS, WEAPONS, DOCUMENTS, PROPS) ---
+            ["Room 101 Brass Key"] = "کلید برنجی اتاق 101",
+            ["Brass guest key stamped with '101 - Meridian House'."] = "کلید برنجی مهمان با مهر «101 - هتل مریدین».",
+            ["Heavy brass hotel key for Room 101. Standard guest access."] = "کلید سنگین برنجی اتاق 101 برای دسترسی استاندارد مهمان.",
+
+            ["Room 102 Gold Keycard"] = "کارت کلید طلایی اتاق 102",
+            ["A magnetic hotel keycard stamped with 'Room 102 - Meridian House'."] = "کارت کلید مغناطیسی هتل با مهر «اتاق 102 - هتل مریدین».",
+            ["Standard electronic guest keycard for Room 102. Concierge schedule targets this key at 00:30."] = "کارت کلید الکترونیکی اتاق 102. برنامه سرپیشخدمت تحویل این کلید را در ساعت 00:30 ثبت کرده است.",
+
+            ["Room 103 Keycard"] = "کارت کلید اتاق 103",
+            ["Plastic-coated keycard stamped with 'Room 103'."] = "کارت کلید روکش‌دار با مهر «اتاق 103».",
+            ["Guest access card for Room 103."] = "کارت دسترسی مهمان برای اتاق 103.",
+
+            ["Manager's Master Key"] = "کلید مادر مدیریت",
+            ["Heavy brass skeleton key labeled 'MANAGEMENT'."] = "کلید برنجی سنگین با برچسب «مدیریت».",
+            ["Master key opening the Manager's Staff Office and executive records."] = "کلید اصلی برای باز کردن دفتر مدیر هتل و اسناد محرمانه.",
+
+            ["Room 104 Key"] = "کلید اتاق 104",
+            ["Polished brass key stamped 'Room 104'."] = "کلید برنجی صیقلی با مهر «اتاق 104».",
+            ["Key for Baroness Dupuis's guest suite."] = "کلید سوئیت مهمان بارونس دوپوی.",
+
+            ["Crown Penthouse Master Key"] = "کلید مادر پنت‌هاوس سلطنتی",
+            ["Gilded master key stamped 'CROWN PENTHOUSE'."] = "کلید اصلی طلاکوب با مهر «پنت‌هاوس سلطنتی».",
+            ["Grants access to the top-floor Penthouse Grand Salon and Presidential Suite."] = "دسترسی به تالار بزرگ پنت‌هاوس و سوئیت ریاست‌جمهوری در طبقه آخر.",
+
+            ["Observatory Brass Key"] = "کلید برنجی رصدخانه",
+            ["Ancient brass skeleton key stamped 'OBSERVATORY'."] = "کلید برنجی قدیمی با مهر «رصدخانه».",
+            ["Unlocks the Clock Tower Observatory mechanism and telescope dome."] = "درِ سازوکار برج ساعت و گنبد تلسکوپ رصدخانه را باز می‌کند.",
+
+            ["A heavy French steel meat cleaver with a rosewood handle."] = "ساطور سنگین فولادی فرانسوی با دسته چوب رز.",
+            ["Professional chef's cleaver with a razor-sharp edge. Stored in the kitchen pantry."] = "ساطور حرفه‌ای سرآشپز با تیغه بسیار تیز که در انبار آشپزخانه نگهداری می‌شود.",
+
+            ["A solid cast-brass Art Deco candlestick with candle wax remnants."] = "شمعدان برنجی ریخته‌گری‌شده به سبک آرت دکو همراه با بقایای موم.",
+            ["Extremely dense brass candlestick. Heavy enough to serve as a bludgeon."] = "شمعدان برنجی بسیار سنگین؛ آن‌قدر متراکم که به‌عنوان سلاح ضربه‌ای به کار رود.",
+
+            ["Amber Tincture Bottle"] = "شیشه تنتور کهربایی",
+            ["A small dark amber apothecary bottle labeled 'Alkaloid Solution'."] = "شیشه دارویی کوچک کهربایی با برچسب «محلول آلکالوئید».",
+            ["Apothecary bottle with an eye-dropper cap. Residue smells faintly of bitter almonds."] = "شیشه دارویی با درپوش قطره‌چکان؛ بقایای آن بوی خفیف بادام تلخ می‌دهد.",
+
+            ["A 14-inch drop-forged steel pipe wrench with grease stains."] = "آچار لوله فولادی ۱۴ اینچی آغشته به لکه‌های گریس.",
+            ["Heavy utility wrench used for hotel plumbing and radiator maintenance."] = "آچار سنگین تأسیسات برای تعمیر لوله‌کشی و رادیاتورهای هتل.",
+
+            ["Concierge Night Shift Memo"] = "یادداشت شیفت شب سرپیشخدمت",
+            ["Concierge Night Shift duty memo on Meridian House letterhead."] = "یادداشت کشیک شب سرپیشخدمت روی سربرگ رسمی هتل مریدین.",
+            ["Memo detailing scheduled lobby rounds: 00:00 midnight inspection, 00:30 retrieve Room 102 keycard, 00:35 inspect Suite 102."] = "یادداشت برنامه گشت‌زنی لابی: 00:00 بازرسی نیمه‌شب، 00:30 تحویل گرفتن کارت اتاق 102، 00:35 سرکشی به سوئیت 102.",
+
+            ["Torn Handwritten Letter"] = "نامه دست‌نویس پاره‌شده",
+            ["A folded slip of paper with aggressive cursive handwriting."] = "برگه‌ای تاشده با دست‌خطی تند و خشمگین.",
+            ["Reads: 'Midnight is your last chance to pay what you owe. Once the doors lock, there is no leaving Meridian House.'"] = "متن نامه: «نیمه‌شب آخرین فرصت پرداخت بدهی‌ات است. وقتی درها قفل شوند، راه خروجی از هتل مریدین نیست.»",
+
+            ["Meridian House Ledger"] = "دفتر ثبت مهمانان هتل مریدین",
+            ["Bound leather registry book recording tonight's registered guests."] = "دفتر چرمی صحافی‌شده شامل فهرست مهمانان ثبت‌نام‌شده امشب.",
+            ["Ledger confirming Room 101 occupied by Lord Harrington, Room 102 by Madame Valerie, and Room 103 by Dr. Sterling."] = "دفتر تأیید می‌کند اتاق 101 در اختیار لرد هرینگتون، اتاق 102 در اختیار مادام والری و اتاق 103 در اختیار دکتر استرلینگ است.",
+
+            ["Empty Vintage Wine Bottle"] = "بطری خالی نوشیدنی کهنه",
+            ["An opened green glass bottle of 1921 Chateau Latour."] = "بطری شیشه‌ای سبز بازشده محصول سال ۱۹۲۱.",
+            ["Empty wine bottle, uncorked earlier in the evening."] = "بطری خالی که در ساعات اولیه شب باز شده است.",
+
+            ["Cut Crystal Tumbler"] = "لیوان کریستال تراش‌خورده",
+            ["Heavy lead crystal tumbler with amber liquor dregs."] = "لیوان کریستال سنگین با ته‌مانده نوشیدنی کهربایی.",
+            ["Drink glass left on the table."] = "لیوانی که روی میز رها شده است.",
+
+            ["Housekeeping Wash Bucket"] = "سطل شست‌وشوی خانه‌داری",
+            ["Galvanized zinc wash bucket with scrubbing rags."] = "سطل فلزی گالوانیزه به همراه دستمال‌های نظافت.",
+            ["Standard cleaning bucket used by housekeeping staff."] = "سطل نظافت استاندارد مورد استفاده کارکنان خانه‌داری.",
+
+            ["Carved Ivory & Ebony Chessboard"] = "تخته شطرنج منبت عاج و آبنوس",
+            ["A folding walnut chessboard with hand-carved pieces set in mid-game."] = "تخته شطرنج تاشو از چوب گردو با مهره‌های دست‌تراش در میانه بازی.",
+            ["An ongoing game of chess. White's queen is pinning black's knight."] = "یک بازی شطرنج نیمه‌تمام؛ وزیر سفید اسب سیاه را میخکوب کرده است.",
+
+            ["Handwritten Sonata Score"] = "نت دست‌نویس سونات",
+            ["Original manuscript sheet music stamped 'Conservatoire de Paris'."] = "نسخه اصلی نت موسیقی با مهر «کنسرواتوار پاریس».",
+            ["Vocal score with handwritten annotations in the margins."] = "نت آوازی با حاشیه‌نویسی‌های دست‌خط در کنار صفحه.",
+
+            ["Pocket Brass Telescope"] = "تلسکوپ جیبی برنجی",
+            ["A collapsible brass astronomical telescope with quartz lenses."] = "تلسکوپ نجومی تاشو از جنس برنج با عدسی‌های کوارتز.",
+            ["Precision nautical and celestial spotting glass."] = "دوربین رصد دقیق دریایی و نجومی.",
+
+            ["Cedar Cigar Humidor"] = "جعبه سیگار چوب سدر",
+            ["Inlaid Spanish cedar humidor filled with Havana cigars."] = "جعبه خاتم‌کاری‌شده از چوب سدر اسپانیایی پر از سیگار برگ.",
+            ["Luxury cigar humidor smelling of cured tobacco and cedar."] = "جعبه مجلل سیگار با بوی توتون کهنه و چوب سدر.",
+
+            ["Gilded Terrestrial Globe"] = "کره جغرافیایی طلاکوب",
+            ["A 12-inch terrestrial globe mounted on a brass meridian gimbal."] = "کره جغرافیایی ۱۲ اینچی سوار بر حلقه نصف‌النهار برنجی.",
+            ["Detailed 19th-century cartographic globe."] = "کره نقشه‌نگاری دقیق قرن نوزدهم.",
+
+            ["Underwood Standard Typewriter"] = "ماشین تحریر آندروود",
+            ["A 1920s Underwood No. 5 typewriter with a two-color ink ribbon."] = "ماشین تحریر دهه ۱۹۲۰ با نوار جوهر دورنگ.",
+            ["Heavy mechanical typewriter loaded with clean cream bond paper."] = "ماشین تحریر مکانیکی سنگین با برگه کرم‌رنگ آماده تایپ.",
+
+            ["Heavy Bakelite Rotary Telephone"] = "تلفن چرخشی باکالیت",
+            ["A black bakelite pyramid telephone with a chrome rotary dial."] = "تلفن هرمی سیاه با شماره‌گیر چرخشی کروم.",
+            ["Hotel internal extension phone connected to the lobby switchboard."] = "تلفن داخلی هتل متصل به مرکز تلفن لابی.",
+
+            ["Wind-Up Brass Alarm Clock"] = "ساعت زنگ‌دار کوکی برنجی",
+            ["A twin-bell mechanical brass clock ticking softly."] = "ساعت مکانیکی برنجی دوزنگ که آرام تیک‌تاک می‌کند.",
+            ["Mechanical bedside clock stopped at 12:14 AM."] = "ساعت رومیزی مکانیکی که روی ساعت ۰۰:۱۴ نیمه‌شب متوقف شده است.",
+
+            ["Cut Crystal Perfume Atomizer"] = "عطرپاش کریستال تراش‌خورده",
+            ["An ornate crystal perfume flask with a braided silk pump bulb."] = "شیشه عطر مجلل کریستال با پمپ ابریشمی بافته‌شده.",
+            ["French Bulgarian rosewater perfume, highly favored by society ladies."] = "عطر گلاب فرانسوی که محبوب بانوان اشرافی است.",
+
+            ["Velvet-Lined Inlaid Jewelry Casket"] = "جعبه جواهرات مخمل‌دوزی خاتم",
+            ["A rosewood jewelry box inlaid with mother-of-pearl."] = "جعبه جواهرات از چوب رز با خاتم صدف.",
+            ["Lined in burgundy silk. An empty velvet indentation reveals a missing diamond necklace."] = "آسترکشی‌شده با ابریشم زرشکی؛ جای خالی روی مخمل نشان از گم شدن یک گردنبند الماس دارد.",
+
+            ["Silver Room Service Food Cloche"] = "درپوش نقره‌ای غذای اتاق",
+            ["A domed polished silver dish cover with an ornate handle ring."] = "درپوش گنبدی نقره صیقلی با دسته حلقه‌ای مجلل.",
+            ["Room service platter cover covering cold oysters and roasted duck remnants."] = "درپوش ظرف سرویس اتاق روی بقایای صدف سرد و اردک کبابی.",
+
+            ["Art Deco Brass Cocktail Shaker"] = "شیکر برنجی آرت دکو",
+            ["A sleek three-piece geometric cocktail shaker with built-in strainer."] = "شیکر سه‌تکه هندسی و براق با صافی داخلی.",
+            ["Professional bar shaker smelling of gin, vermouth, and bitters."] = "ظرف حرفه‌ای بار با بوی نوشیدنی‌های تلخ و عطری.",
+
+            ["Monogrammed Leather Steamer Trunk"] = "چمدان چرمی نشان‌دار سفر",
+            ["A brass-cornered vulcanized fiber travel trunk covered in ocean liner decals."] = "چمدان مسافرتی با گوشه‌های برنجی و برچسب‌های کشتی مسافربری.",
+            ["Heavy trunk labeled 'Cunard White Star Line - Southampton to Cherbourg'."] = "صندوق سنگین با برچسب خط کشتیرانی ساوت‌همپتون به شربورگ.",
+
+            ["Emerald Banker's Desk Lamp"] = "چراغ مطالعه سبز زمردی",
+            ["A heavy brass desk lamp with an oblong emerald-green glass shade."] = "چراغ رومیزی سنگین برنجی با حباب شیشه‌ای سبز زمردی.",
+            ["Classic banker's lamp casting a warm emerald hue over the blotter."] = "چراغ کلاسیک بانکی که نوری گرم و زمردی روی میز می‌تاباند.",
+
+            ["Black Leather Doctor's Valise"] = "کیف چرم سیاه پزشک",
+            ["A Gladstone physician's bag with brass latch and initials 'S.S.'."] = "کیف پزشکی با قفل برنجی و حروف اول نام «S.S».",
+            ["Doctor Sterling's medical satchel containing glass vials, morphine ampoules, and a nickel stethoscope."] = "کیف پزشکی دکتر استرلینگ حاوی شیشه‌های دارویی، آمپول‌های مرفین و گوشی پزشکی نیکلی.",
+
+            // --- ALL HOTEL DOORS & ARCHWAYS (HotelLayoutTemplate.cs) ---
+            ["Front Reception Archway"] = "طاق ورودی پذیرش",
+            ["Dining Hall Grand Archway"] = "طاق بزرگ تالار غذاخوری",
+            ["East Wing Transport Archway"] = "طاق راهروی بال شرقی",
+            ["Grand Staircase Open Archway"] = "طاق باز راه‌پله اصلی",
+            ["Bar Lounge Entrance"] = "ورودی سالن بار",
+            ["Luggage Room Door"] = "در اتاق چمدان‌ها",
+            ["Kitchen Service Door"] = "در سرویس آشپزخانه",
+            ["Conservatory Glass Door"] = "در شیشه‌ای گلخانه",
+            ["Manager's Office Door"] = "در دفتر مدیریت",
+            ["Utility Room Door"] = "در موتورخانه",
+            ["Grand Library Archway"] = "طاق بزرگ کتابخانه",
+            ["Room 101 Door"] = "در اتاق 101",
+            ["Room 102 VIP Suite Door"] = "در سوئیت ویژه اتاق 102",
+            ["Room 103 Door"] = "در اتاق 103",
+            ["Housekeeping Storage Door"] = "در انبار خانه‌داری",
+            ["Card Room Door"] = "در اتاق ورق",
+            ["Linen Annex Door"] = "در اتاق ملحفه‌ها",
+            ["Interconnecting Suite Door"] = "در رابط سوئیت‌ها",
+            ["Service Door to 105"] = "در سرویس اتاق 105",
+            ["Billiards Hall Grand Archway"] = "طاق بزرگ سالن بیلیارد",
+            ["Deluxe Suite 201 Door"] = "در سوئیت لوکس 201",
+            ["Deluxe Suite 202 Door"] = "در سوئیت لوکس 202",
+            ["Deluxe Suite 203 Door"] = "در سوئیت لوکس 203",
+            ["Floor 2 Service Annex Door"] = "در سرویس طبقه دوم",
+            ["Music Salon Double Door"] = "در دوتایی سالن موسیقی",
+            ["Cigar Lounge Door"] = "در سالن سیگار",
+            ["Connecting Door to 204"] = "در رابط اتاق 204",
+            ["Private Door to 205"] = "در خصوصی اتاق 205",
+            ["Crown Penthouse Gilded Double Door"] = "در دوتایی طلاکوب پنت‌هاوس سلطنتی",
+            ["Clock Tower Observatory Door"] = "در رصدخانه برج ساعت",
+            ["Royal Penthouse 301 Door"] = "در پنت‌هاوس سلطنتی 301",
+            ["Rooftop Solarium French Doors"] = "درهای فرانسوی تالار شیشه‌ای بام",
+            ["Royal Penthouse 302 Door"] = "در پنت‌هاوس سلطنتی 302",
+            ["Presidential Bedroom Door"] = "در اتاق خواب ریاست‌جمهوری",
+            ["Presidential Study Door"] = "در اتاق مطالعه ریاست‌جمهوری",
+            ["Access Door to Motor Room"] = "در دسترسی موتورخانه",
+            ["Roof Garden Lookout Door"] = "در باغ‌بام"
+        };
 
         private static string ReplaceCaseInsensitive(string source, string search, string replacement)
         {

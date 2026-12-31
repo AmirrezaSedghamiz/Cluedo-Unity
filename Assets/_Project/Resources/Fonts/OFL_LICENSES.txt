@@ -1,0 +1,14 @@
+Bundled Font Licenses (SIL Open Font License 1.1)
+=================================================
+
+1. Vazirmatn (Vazirmatn-Regular.ttf, Vazirmatn-Bold.ttf) - v33.003
+   Copyright (c) Saber Rastikerdar (https://github.com/rastikerdar/vazirmatn)
+   License: SIL Open Font License 1.1 (https://scripts.sil.org/OFL)
+
+2. Cinzel (Cinzel-Bold.ttf)
+   Copyright (c) Natanael Gama (https://github.com/NDISCOVER/Cinzel)
+   License: SIL Open Font License 1.1 (https://scripts.sil.org/OFL)
+
+3. Lora (Lora-Medium.ttf, Lora-Bold.ttf)
+   Copyright (c) Cyreal (https://github.com/cyrealtype/Lora-Cyrillic)
+   License: SIL Open Font License 1.1 (https://scripts.sil.org/OFL)
