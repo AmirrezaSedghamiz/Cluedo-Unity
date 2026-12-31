@@ -8,11 +8,17 @@ using TomorrowsCrime.UI.Styling;
 namespace TomorrowsCrime.UI.Menu
 {
     /// <summary>
-    /// Bilingual Settings & Preferences view (Language, Master & Voice Volume, Mouse Sensitivity,
-    /// Graphics Quality, Display Mode, and HUD Scale).
+    /// Bilingual Settings & Preferences view (General/Language/Audio/Display + full live Controls Rebinding).
     /// </summary>
     public class SettingsMenuView : MonoBehaviour
     {
+        private static int _requestedInitialTab = -1;
+
+        public static void RequestControlsTabOnNextOpen()
+        {
+            _requestedInitialTab = 1;
+        }
+
         private float _volume;
         private float _voiceVolume;
         private float _sensitivity;
@@ -21,9 +27,66 @@ namespace TomorrowsCrime.UI.Menu
         private float _hudScale;
         private bool _isLoaded;
 
+        private int _activeTab; // 0 = General & Audio, 1 = Controls & Keybinds
+        private Vector2 _controlsScroll;
+        private ControlAction? _listeningAction;
+        private int _captureArmedFrame = -1;
+        private string _rebindStatusText = "";
+        private float _rebindStatusTimer;
+
+        private GUIStyle _faBtnStyle;
+        private GUIStyle _faBtnPrimaryStyle;
+        private GUIStyle _groupHeaderStyle;
+        private GUIStyle _rowLabelStyle;
+        private GUIStyle _statusStyle;
+
+        private static readonly KeyCode[] StandaloneModifierKeys =
+        {
+            KeyCode.LeftShift, KeyCode.RightShift,
+            KeyCode.LeftControl, KeyCode.RightControl,
+            KeyCode.LeftAlt, KeyCode.RightAlt
+        };
+
         private void OnEnable()
         {
             LoadFromSettings();
+            if (_requestedInitialTab >= 0)
+            {
+                _activeTab = _requestedInitialTab;
+                _requestedInitialTab = -1;
+            }
+            CancelCapture();
+        }
+
+        private void OnDisable()
+        {
+            CancelCapture();
+        }
+
+        private void Update()
+        {
+            if (_rebindStatusTimer > 0f)
+            {
+                _rebindStatusTimer -= Time.unscaledDeltaTime;
+                if (_rebindStatusTimer <= 0f)
+                {
+                    _rebindStatusText = "";
+                }
+            }
+
+            // Capture standalone modifier keys (Shift / Ctrl / Alt) which Unity IMGUI KeyDown often omits
+            if (_listeningAction.HasValue && Time.frameCount > _captureArmedFrame)
+            {
+                for (int i = 0; i < StandaloneModifierKeys.Length; i++)
+                {
+                    KeyCode mod = StandaloneModifierKeys[i];
+                    if (Input.GetKeyDown(mod))
+                    {
+                        CommitCapturedKey(_listeningAction.Value, mod);
+                        break;
+                    }
+                }
+            }
         }
 
         private void LoadFromSettings()
@@ -41,12 +104,116 @@ namespace TomorrowsCrime.UI.Menu
             }
         }
 
+        private void CancelCapture()
+        {
+            _listeningAction = null;
+            _captureArmedFrame = -1;
+            InputBindings.IsListeningForRebind = false;
+        }
+
+        private void StartCapture(ControlAction action)
+        {
+            _listeningAction = action;
+            _captureArmedFrame = Time.frameCount;
+            InputBindings.IsListeningForRebind = true;
+            _rebindStatusText = "";
+            _rebindStatusTimer = 0f;
+            AudioManager.Instance?.PlayPaperRustle();
+        }
+
+        private void CommitCapturedKey(ControlAction action, KeyCode key)
+        {
+            bool isFa = LocalizationManager.IsPersian;
+            if (key == KeyCode.Escape)
+            {
+                CancelCapture();
+                _rebindStatusText = isFa
+                    ? "تغییر کلید لغو شد."
+                    : "Rebind cancelled.";
+                _rebindStatusTimer = 2.2f;
+                return;
+            }
+
+            if (InputBindings.TrySetBinding(action, key, out ControlAction? swappedWith))
+            {
+                string actionName = InputBindings.GetActionDisplayName(action, isFa);
+                string keyTag = InputBindings.GetBracketTag(action);
+                if (swappedWith.HasValue)
+                {
+                    string otherName = InputBindings.GetActionDisplayName(swappedWith.Value, isFa);
+                    string otherTag = InputBindings.GetBracketTag(swappedWith.Value);
+                    _rebindStatusText = isFa
+                        ? $"{actionName} ← {keyTag}  (جابه‌جا شد با {otherName} {otherTag})"
+                        : $"{actionName} -> {keyTag}  (Swapped with {otherName} {otherTag})";
+                }
+                else
+                {
+                    _rebindStatusText = isFa
+                        ? $"{actionName} ← {keyTag}"
+                        : $"{actionName} -> {keyTag}";
+                }
+                _rebindStatusTimer = 4.0f;
+                AudioManager.Instance?.PlayPaperRustle();
+            }
+            else
+            {
+                _rebindStatusText = isFa
+                    ? "این کلید قابل اختصاص نیست."
+                    : "That key cannot be assigned.";
+                _rebindStatusTimer = 2.5f;
+            }
+
+            CancelCapture();
+        }
+
+        private void HandleLiveRebindEvent()
+        {
+            if (!_listeningAction.HasValue) return;
+            Event ev = Event.current;
+            if (ev == null) return;
+
+            if (ev.type == EventType.KeyDown && ev.keyCode != KeyCode.None)
+            {
+                CommitCapturedKey(_listeningAction.Value, ev.keyCode);
+                ev.Use();
+                return;
+            }
+
+            if (ev.type == EventType.MouseDown && Time.frameCount > _captureArmedFrame)
+            {
+                KeyCode? mouseKey = ev.button switch
+                {
+                    0 => KeyCode.Mouse0,
+                    1 => KeyCode.Mouse1,
+                    2 => KeyCode.Mouse2,
+                    _ => null
+                };
+                if (mouseKey.HasValue)
+                {
+                    CommitCapturedKey(_listeningAction.Value, mouseKey.Value);
+                    ev.Use();
+                }
+            }
+        }
+
         private void OnGUI()
         {
             var uiMgr = UIManager.Instance;
-            if (uiMgr == null || uiMgr.CurrentState != UIState.SettingsMenu) return;
+            if (uiMgr == null || uiMgr.CurrentState != UIState.SettingsMenu)
+            {
+                if (_listeningAction.HasValue) CancelCapture();
+                return;
+            }
 
             if (!_isLoaded) LoadFromSettings();
+            if (_requestedInitialTab >= 0)
+            {
+                _activeTab = _requestedInitialTab;
+                _requestedInitialTab = -1;
+            }
+
+            UITheme.ApplySkinFonts();
+            HandleLiveRebindEvent();
 
             float scale = Screen.height < 640f ? Mathf.Clamp(Screen.height / 640f, 0.48f, 1f) : 1f;
             float vw = Screen.width / scale;
@@ -62,8 +229,8 @@ namespace TomorrowsCrime.UI.Menu
             // Background
             UITheme.DrawSolidRect(new Rect(0, 0, vw, vh), new Color(0.03f, 0.05f, 0.08f, 0.90f));
 
-            float width = Mathf.Min(560f, vw - 48f);
-            float height = Mathf.Min(600f, vh - 36f);
+            float width = Mathf.Min(650f, vw - 44f);
+            float height = Mathf.Min(626f, vh - 30f);
             float x = (vw - width) * 0.5f;
             float y = (vh - height) * 0.5f;
             Rect rect = new Rect(x, y, width, height);
@@ -76,13 +243,84 @@ namespace TomorrowsCrime.UI.Menu
             // Header Plaque
             Rect headerRect = new Rect(x + 16f, y + 14f, width - 32f, 54f);
             UITheme.DrawGoldHeader(headerRect,
-                UITheme.T("INVESTIGATION PREFERENCES", "تنظیمات و زبان بازی"),
+                UITheme.T("INVESTIGATION PREFERENCES", "تنظیمات، زبان و کنترل‌ها"),
                 UITheme.T("LANGUAGE  ·  AUDIO  ·  CONTROLS  ·  DISPLAY", "زبان  ·  صدا  ·  کنترل‌ها  ·  نمایش"));
-            UITheme.DrawArtDecoDivider(new Rect(x + 34f, y + 72f, width - 68f, 6f), UITheme.PolishedBrass);
 
+            // Tab Bar
+            float tabY = y + 74f;
+            float tabW = (width - 64f) * 0.5f;
+            if (UITheme.DrawLuxeButton(new Rect(x + 28f, tabY, tabW, 32f),
+                UITheme.T("GENERAL, LANGUAGE & AUDIO", "عمومی، زبان و صدا"), isPrimary: _activeTab == 0))
+            {
+                if (_activeTab != 0)
+                {
+                    CancelCapture();
+                    _activeTab = 0;
+                    AudioManager.Instance?.PlayPaperRustle();
+                }
+            }
+            if (UITheme.DrawLuxeButton(new Rect(x + 36f + tabW, tabY, tabW, 32f),
+                UITheme.T("CONTROLS & KEYBINDS", "تنظیم کلیدها و کنترل‌ها"), isPrimary: _activeTab == 1))
+            {
+                if (_activeTab != 1)
+                {
+                    CancelCapture();
+                    _activeTab = 1;
+                    AudioManager.Instance?.PlayPaperRustle();
+                }
+            }
+
+            UITheme.DrawArtDecoDivider(new Rect(x + 34f, tabY + 38f, width - 68f, 6f), UITheme.PolishedBrass);
+
+            Rect bodyArea = new Rect(x + 28f, tabY + 50f, width - 56f, height - 188f);
+            if (_activeTab == 0)
+            {
+                DrawGeneralAudioTab(bodyArea, isFa);
+            }
+            else
+            {
+                DrawControlsTab(bodyArea, isFa);
+            }
+
+            // Footer Actions
+            float btnWidth = (width - 66f) * 0.5f;
+            float btnY = y + height - 54f;
+
+            Rect btnApply = new Rect(x + 28f, btnY, btnWidth, 40f);
+            if (UITheme.DrawLuxeButton(btnApply, UITheme.T("APPLY & SAVE", "ذخیره و بازگشت"), isPrimary: true))
+            {
+                CancelCapture();
+                AudioManager.Instance?.PlayPaperRustle();
+                var sm = GameSettingsManager.Instance;
+                if (sm != null)
+                {
+                    sm.SetMasterVolume(_volume);
+                    sm.SetVoiceVolume(_voiceVolume);
+                    sm.SetMouseSensitivity(_sensitivity);
+                    sm.SetGraphicsQuality(_quality);
+                    sm.SetFullscreen(_fullscreen);
+                    sm.SetHudScale(_hudScale);
+                    sm.SaveSettings();
+                }
+                uiMgr.HandleEscape();
+            }
+
+            Rect btnCancel = new Rect(x + 38f + btnWidth, btnY, btnWidth, 40f);
+            if (UITheme.DrawLuxeButton(btnCancel, UITheme.T("CLOSE  [ESC]", "بستن  [ESC]"), isPrimary: false))
+            {
+                CancelCapture();
+                LoadFromSettings();
+                uiMgr.HandleEscape();
+            }
+
+            GUI.matrix = prevMatrix;
+        }
+
+        private void DrawGeneralAudioTab(Rect bodyArea, bool isFa)
+        {
             string goldHex = ColorUtility.ToHtmlStringRGB(UITheme.BrassHighlight);
 
-            GUILayout.BeginArea(new Rect(x + 28f, y + 84f, width - 56f, height - 154f));
+            GUILayout.BeginArea(bodyArea);
 
             // 0. Language Selector (Instant Live Switch)
             GUILayout.Label(UITheme.T("<b>Language:</b>", "<b>زبان نوشتار و صداگذاری:</b>"), UITheme.SubHeaderStyle);
@@ -93,7 +331,19 @@ namespace TomorrowsCrime.UI.Menu
                 AudioManager.Instance?.PlayPaperRustle();
             }
             GUILayout.Space(8f);
-            if (GUILayout.Button(PersianTextShaper.Shape("فارسی (FA) — نوشتار و دوبله فارسی"), isFa ? UITheme.PrimaryButtonStyle : UITheme.ButtonStyle, GUILayout.Height(30f)))
+            GUIStyle faSettingsStyle;
+            if (isFa)
+            {
+                _faBtnPrimaryStyle ??= new GUIStyle(UITheme.PrimaryButtonStyle);
+                faSettingsStyle = _faBtnPrimaryStyle;
+            }
+            else
+            {
+                _faBtnStyle ??= new GUIStyle(UITheme.ButtonStyle);
+                faSettingsStyle = _faBtnStyle;
+            }
+            UITheme.EnsureFontForText(faSettingsStyle, "فارسی");
+            if (GUILayout.Button(PersianTextShaper.Shape("فارسی (FA) — نوشتار و دوبله فارسی"), faSettingsStyle, GUILayout.Height(30f)))
             {
                 LocalizationManager.SetLanguage(GameLanguage.Persian);
                 AudioManager.Instance?.PlayPaperRustle();
@@ -174,37 +424,122 @@ namespace TomorrowsCrime.UI.Menu
             _hudScale = GUILayout.HorizontalSlider(_hudScale, 0.75f, 1.25f);
 
             GUILayout.EndArea();
+        }
 
-            // Footer Actions
-            float btnWidth = (width - 66f) * 0.5f;
-            float btnY = y + height - 56f;
-
-            Rect btnApply = new Rect(x + 28f, btnY, btnWidth, 42f);
-            if (UITheme.DrawLuxeButton(btnApply, UITheme.T("APPLY & SAVE", "ذخیره تنظیمات"), isPrimary: true))
+        private void DrawControlsTab(Rect bodyArea, bool isFa)
+        {
+            _groupHeaderStyle ??= new GUIStyle(UITheme.SubHeaderStyle)
             {
+                fontSize = 12,
+                fontStyle = FontStyle.Bold,
+                normal = { textColor = UITheme.BrassHighlight }
+            };
+            UITheme.EnsureFont(_groupHeaderStyle);
+            _groupHeaderStyle.alignment = isFa ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft;
+
+            _rowLabelStyle ??= new GUIStyle(UITheme.BodyStyle)
+            {
+                fontSize = 12,
+                alignment = TextAnchor.MiddleLeft,
+                normal = { textColor = UITheme.TextIvory }
+            };
+            UITheme.EnsureFont(_rowLabelStyle);
+            _rowLabelStyle.alignment = isFa ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft;
+
+            _statusStyle ??= new GUIStyle(UITheme.BodyMutedStyle)
+            {
+                fontSize = 11,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter
+            };
+            UITheme.EnsureFont(_statusStyle);
+            _statusStyle.alignment = TextAnchor.MiddleCenter;
+
+            // Top bar: brief hint + Reset Defaults button
+            Rect infoRect = new Rect(bodyArea.x, bodyArea.y, bodyArea.width - 170f, 28f);
+            string topInfo = _listeningAction.HasValue
+                ? UITheme.T(
+                    $"Press new key/mouse button for '{InputBindings.GetActionDisplayName(_listeningAction.Value, false)}'  (ESC cancels)",
+                    $"کلید یا دکمه ماوس جدید برای «{InputBindings.GetActionDisplayName(_listeningAction.Value, true)}» را بزنید (ESC لغو)")
+                : (!string.IsNullOrEmpty(_rebindStatusText)
+                    ? UITheme.Shape(_rebindStatusText)
+                    : UITheme.T(
+                        "Click any key badge to rebind. Duplicate keys swap automatically.",
+                        "روی هر کلید کلیک کنید تا تغییرش دهید. کلید تکراری خودکار جابه‌جا می‌شود."));
+            _statusStyle.alignment = isFa ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft;
+            _statusStyle.normal.textColor = _listeningAction.HasValue
+                ? UITheme.BrassHighlight
+                : (!string.IsNullOrEmpty(_rebindStatusText) ? UITheme.PeacockTeal : UITheme.TextMuted);
+            GUI.Label(infoRect, topInfo, _statusStyle);
+
+            Rect resetRect = new Rect(bodyArea.xMax - 162f, bodyArea.y, 162f, 28f);
+            if (GUI.Button(resetRect, UITheme.T("RESET DEFAULTS", "بازگردانی پیش‌فرض"), UITheme.CompactButtonStyle))
+            {
+                CancelCapture();
+                InputBindings.ResetToDefaults();
                 AudioManager.Instance?.PlayPaperRustle();
-                var sm = GameSettingsManager.Instance;
-                if (sm != null)
-                {
-                    sm.SetMasterVolume(_volume);
-                    sm.SetVoiceVolume(_voiceVolume);
-                    sm.SetMouseSensitivity(_sensitivity);
-                    sm.SetGraphicsQuality(_quality);
-                    sm.SetFullscreen(_fullscreen);
-                    sm.SetHudScale(_hudScale);
-                    sm.SaveSettings();
-                }
-                uiMgr.HandleEscape();
+                _rebindStatusText = isFa ? "تمام کلیدها به حالت پیش‌فرض بازگشت." : "All controls restored to defaults.";
+                _rebindStatusTimer = 3.0f;
             }
 
-            Rect btnCancel = new Rect(x + 38f + btnWidth, btnY, btnWidth, 42f);
-            if (UITheme.DrawLuxeButton(btnCancel, UITheme.T("DISCARD  [BACK]", "انصراف و بازگشت"), isPrimary: false))
+            Rect scrollArea = new Rect(bodyArea.x, bodyArea.y + 34f, bodyArea.width, bodyArea.height - 38f);
+            GUILayout.BeginArea(scrollArea);
+            _controlsScroll = GUILayout.BeginScrollView(_controlsScroll);
+
+            DrawControlGroup(UITheme.T("MOVEMENT", "حرکت"), InputBindings.MovementActions, isFa);
+            GUILayout.Space(8f);
+            DrawControlGroup(UITheme.T("INTERACTION", "تعامل"), InputBindings.InteractionActions, isFa);
+            GUILayout.Space(8f);
+            DrawControlGroup(UITheme.T("DETECTIVE TOOLS & MENUS", "ابزارهای کارآگاه و منوها"), InputBindings.ToolActions, isFa);
+
+            GUILayout.EndScrollView();
+            GUILayout.EndArea();
+        }
+
+        private void DrawControlGroup(string header, ControlAction[] actions, bool isFa)
+        {
+            GUILayout.Label(header, _groupHeaderStyle, GUILayout.Height(20f));
+            for (int i = 0; i < actions.Length; i++)
             {
-                LoadFromSettings();
-                uiMgr.HandleEscape();
-            }
+                ControlAction act = actions[i];
+                bool isListening = _listeningAction.HasValue && _listeningAction.Value == act;
 
-            GUI.matrix = prevMatrix;
+                Rect rowRect = GUILayoutUtility.GetRect(10f, 32f, GUILayout.ExpandWidth(true));
+                UITheme.DrawSolidRect(rowRect, isListening
+                    ? new Color(0.18f, 0.16f, 0.08f, 0.96f)
+                    : new Color(0.07f, 0.10f, 0.15f, 0.88f));
+                UITheme.DrawBorder(rowRect, isListening
+                    ? UITheme.BrassHighlight
+                    : new Color(UITheme.PolishedBrass.r, UITheme.PolishedBrass.g, UITheme.PolishedBrass.b, 0.25f), 1f);
+
+                float badgeW = 166f;
+                Rect labelRect = isFa
+                    ? new Rect(rowRect.x + badgeW + 14f, rowRect.y + 2f, rowRect.width - badgeW - 24f, rowRect.height - 4f)
+                    : new Rect(rowRect.x + 12f, rowRect.y + 2f, rowRect.width - badgeW - 24f, rowRect.height - 4f);
+                Rect keyBtnRect = isFa
+                    ? new Rect(rowRect.x + 6f, rowRect.y + 3f, badgeW, rowRect.height - 6f)
+                    : new Rect(rowRect.xMax - badgeW - 6f, rowRect.y + 3f, badgeW, rowRect.height - 6f);
+
+                GUI.Label(labelRect, UITheme.Shape(InputBindings.GetActionDisplayName(act, isFa)), _rowLabelStyle);
+
+                string btnText = isListening
+                    ? UITheme.T("PRESS KEY... [ESC]", "کلید جدید... [ESC]")
+                    : InputBindings.GetBracketTag(act);
+
+                if (GUI.Button(keyBtnRect, btnText, isListening ? UITheme.CompactPrimaryButtonStyle : UITheme.CompactButtonStyle))
+                {
+                    if (isListening)
+                    {
+                        CancelCapture();
+                    }
+                    else
+                    {
+                        StartCapture(act);
+                    }
+                }
+
+                GUILayout.Space(3f);
+            }
         }
     }
 }
