@@ -2225,5 +2225,499 @@ namespace TomorrowsCrime.Tests.EditMode
                 TomorrowsCrime.Localization.LocalizationManager.SetLanguage(prevLang);
             }
         }
+
+        [Test]
+        public void PersianEvidenceAndCaseBriefings_ContainZeroEnglishLeak()
+        {
+            var prevLang = TomorrowsCrime.Localization.LocalizationManager.CurrentLanguage;
+            try
+            {
+                TomorrowsCrime.Localization.LocalizationManager.SetLanguage(TomorrowsCrime.Localization.GameLanguage.Persian);
+
+                string[] forbiddenTokens =
+                {
+                    "Initial", "dispatch", "Victim Body", "CASE BRIEFING", "VICTIM:",
+                    "LOCATION:", "PRELIMINARY METHOD", "SCENE NOTES", "OBJECTIVE:",
+                    "VIP", "discovered", "room required",
+                    "The Cyanide", "The Scullery", "The Bloodline", "The Boiler", "The Stolen", "The Tabloid",
+                    "Preliminary forensics", "Preliminary Report", "Coroner inspection", "Forensic Detail:",
+                    "Weapon Match:", "Arrived at", "Police perimeter", "Officers on scene"
+                };
+
+                // 1. Validate PrepopulateCrimeSceneFacts + BuildCrimeScene text templates across multiple seeds
+                int[] testSeeds = { 101, 202, 303, 404, 505, 606, 707, 808, 909, 1010, 1111, 1212 };
+                foreach (var seedInt in testSeeds)
+                {
+                    var code = $"SEED-{seedInt}";
+                    var rng = new SeededRandom(seedInt);
+                    var truth = CrimeScenarioGenerator.GenerateScenario(rng);
+
+                    string[] samples =
+                    {
+                        $"Police Dispatch: {truth.VictimName}",
+                        $"Initial dispatch log for '{truth.CaseTitle}' in {truth.CrimeSceneRoomId}.",
+                        $"CASE BRIEFING: {truth.CaseTitle}\n" +
+                        $"VICTIM: {truth.VictimName}\n" +
+                        $"LOCATION: {truth.CrimeSceneRoomId}\n" +
+                        $"PRELIMINARY METHOD: {truth.Method}\n" +
+                        $"SCENE NOTES: {truth.CrimeSummary}\n" +
+                        $"OBJECTIVE: Examine the body, question the officers on scene and hotel suspects, and submit your accusation within 20 minutes.",
+                        "Initial Forensics: Time & Access",
+                        $"Crime occurred around 02:54; room required '{truth.RequiredAccessKeyId}'.",
+                        $"Preliminary forensics confirm {truth.VictimName} was killed in {truth.CrimeSceneRoomId}. Entry required access key '{truth.RequiredAccessKeyId}'. Three police officers are currently securing the scene.",
+                        $"Victim Body: {truth.VictimName}",
+                        $"The body of {truth.VictimName} discovered in {truth.CrimeSceneRoomId}.",
+                        $"Coroner inspection of {truth.VictimName}: Cause of death consistent with {truth.Method}. {truth.CrimeSummary} Estimated time of death: ~02:54 into the evening.",
+                        "Forensic Trace Sample",
+                        "Physical residue collected beside the victim's body.",
+                        $"Forensic Detail: {truth.CrimeSummary} Weapon Match: {truth.WeaponForensicNote}",
+                        "Coroner's Preliminary Report",
+                        $"Preliminary scene notes for {truth.CaseTitle}.",
+                        $"Preliminary Report ({truth.CaseTitle}): Victim {truth.VictimName} found in {truth.CrimeSceneRoomId}. Method: {truth.Method}. Key/Access required for room: {truth.RequiredAccessKeyId}. Officers on scene are conducting perimeter interviews.",
+                        $"Arrived at {truth.CrimeSceneRoomId}. Victim {truth.VictimName} found deceased ({truth.Method}). Police perimeter established.",
+                        truth.Motive
+                    };
+
+                    foreach (var raw in samples)
+                    {
+                        string fa = TomorrowsCrime.UI.Styling.UITheme.FormatReadableText(raw);
+                        Assert.IsTrue(TomorrowsCrime.Localization.PersianTextShaper.ContainsRtl(fa),
+                            $"Persian formatting returned no RTL characters for '{raw}' -> '{fa}'");
+                        foreach (var bad in forbiddenTokens)
+                        {
+                            Assert.IsFalse(fa.IndexOf(bad, System.StringComparison.OrdinalIgnoreCase) >= 0,
+                                $"Seed {code} leaked English token '{bad}' in Persian output: '{fa}' (from '{raw}')");
+                        }
+                    }
+                }
+
+                // 2. Validate RoomObjectPlacer catalog items
+                var catalog = TomorrowsCrime.Procedural.Objects.RoomObjectPlacer.GetCatalog();
+                foreach (var item in catalog)
+                {
+                    string faName = TomorrowsCrime.UI.Styling.UITheme.FormatReadableText(item.DisplayName);
+                    string faShort = TomorrowsCrime.UI.Styling.UITheme.FormatReadableText(item.ShortDescription);
+                    Assert.IsTrue(TomorrowsCrime.Localization.PersianTextShaper.ContainsRtl(faName),
+                        $"Catalog item name missing Persian translation: '{item.DisplayName}' -> '{faName}'");
+                    Assert.IsTrue(TomorrowsCrime.Localization.PersianTextShaper.ContainsRtl(faShort),
+                        $"Catalog item shortDesc missing Persian translation: '{item.ShortDescription}' -> '{faShort}'");
+                }
+            }
+            finally
+            {
+                TomorrowsCrime.Localization.LocalizationManager.SetLanguage(prevLang);
+            }
+        }
+
+        [Test]
+        public void CrimeScene_Suite102VanityClearsDoorwayAndBody_AndSplatterIsNeverGreen()
+        {
+            var testRoot = new GameObject("TestRoot_Suite102_Fix");
+            try
+            {
+                var rooms = HotelLayoutTemplate.CreateMeridianHouseLayout();
+                var mats = new Dictionary<string, Material>();
+                HotelBuilder.BuildHotelEnvironment(testRoot.transform, rooms, mats);
+
+                // 1. Check Suite 102 dressing vanity clears the doorway (10, 5, 3) and the victim body
+                var vanityTf = testRoot.transform.Find("MeridianHouse_Architecture/Hotel_SolidFurniture/Suite_room_guest_102_Furnishings/room_guest_102_Vanity");
+                Assert.IsNotNull(vanityTf, "Suite 102 dressing vanity must exist.");
+
+                Vector3 door102 = new Vector3(10.0f, 5.0f, 3.0f);
+                float doorDist = Vector3.Distance(vanityTf.position, door102);
+                Assert.GreaterOrEqual(doorDist, 2.5f, $"Suite 102 vanity at {vanityTf.position} must stay >= 2.5m clear of doorway {door102} (actual {doorDist:F2}m).");
+
+                var truth = new MysteryGroundTruth
+                {
+                    CaseTitle = "The Cyanide Draught of Madame Valerie",
+                    VictimId = "npc_madame_valerie",
+                    VictimName = "Madame Valerie",
+                    CrimeSceneRoomId = "room_guest_102",
+                    CrimeSceneBodyPosition = CrimeScenarioGenerator.GetCrimeSceneBodyPosition("room_guest_102", new SeededRandom(42)),
+                    Method = MurderMethod.PoisonTincture,
+                    RequiredAccessKeyId = "obj_key_room_102"
+                };
+
+                var sceneRoot = CrimeSceneBuilder.BuildCrimeScene(testRoot.transform, truth, null, mats);
+                Assert.IsNotNull(sceneRoot);
+
+                var vanityCol = vanityTf.GetComponent<BoxCollider>();
+                Assert.IsNotNull(vanityCol);
+                var bodyCol = sceneRoot.transform.Find("CrimeScene_VictimBody_npc_madame_valerie")?.GetComponent<BoxCollider>();
+                Assert.IsNotNull(bodyCol);
+                Assert.IsFalse(vanityCol.bounds.Intersects(bodyCol.bounds),
+                    $"Suite 102 vanity bounds {vanityCol.bounds} must not intersect victim body bounds {bodyCol.bounds}.");
+
+                // 2. Verify neither blood nor poison splatter PNG contains bright-green pixels
+                string pbrDir = System.IO.Path.Combine(Application.dataPath, "_Project", "Resources", "Textures", "PBR");
+                foreach (var file in new[] { "Tex_Blood_Splatter.png", "Tex_Poison_Splatter.png" })
+                {
+                    string path = System.IO.Path.Combine(pbrDir, file);
+                    Assert.IsTrue(System.IO.File.Exists(path), $"Missing splatter texture: {path}");
+                    var tex = new Texture2D(2, 2);
+                    try
+                    {
+                        byte[] bytes = System.IO.File.ReadAllBytes(path);
+                        Assert.IsTrue(ImageConversion.LoadImage(tex, bytes), $"Failed to decode {file}");
+                        var pixels = tex.GetPixels();
+                        int brightGreenCount = 0;
+                        for (int i = 0; i < pixels.Length; i++)
+                        {
+                            var p = pixels[i];
+                            if (p.a > 0.25f && p.g > p.r * 1.15f && p.g > 0.25f)
+                                brightGreenCount++;
+                        }
+                        Assert.AreEqual(0, brightGreenCount, $"{file} contains {brightGreenCount} bright-green pixels!");
+                    }
+                    finally
+                    {
+                        Object.DestroyImmediate(tex);
+                    }
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(testRoot);
+            }
+        }
+
+        [Test]
+        public void AllDoors_HandlesSitOppositeHingeEdge_AndDoorPromptsArePurePersian()
+        {
+            var prevLang = TomorrowsCrime.Localization.LocalizationManager.CurrentLanguage;
+            var testRoot = new GameObject("TestRoot_DoorHandles");
+            try
+            {
+                var rooms = HotelLayoutTemplate.CreateMeridianHouseLayout();
+                var mats = new Dictionary<string, Material>();
+                HotelBuilder.BuildHotelEnvironment(testRoot.transform, rooms, mats);
+
+                var doors = testRoot.GetComponentsInChildren<InteractableDoor>(true);
+                Assert.Greater(doors.Length, 0, "Hotel doors must be constructed.");
+
+                int checkedHandles = 0;
+                foreach (var door in doors)
+                {
+                    if (door.DoorHingeTransform != null)
+                    {
+                        var leafL = door.DoorHingeTransform.Find("Door_Leaf");
+                        var hwL = leafL != null ? leafL.Find("Door_BrassHardware") : null;
+                        if (hwL != null)
+                        {
+                            float yaw = Mathf.DeltaAngle(0f, hwL.localEulerAngles.y);
+                            Assert.AreEqual(180f, Mathf.Abs(yaw), 1f,
+                                $"Door '{door.DoorDisplayName}' left/single leaf Door_BrassHardware must rotate ~180 deg around Y to put FBX -X handle at +X latch edge (got {hwL.localEulerAngles.y:F1}).");
+                            checkedHandles++;
+                        }
+                    }
+                    if (door.DoorHingeRightTransform != null)
+                    {
+                        var leafR = door.DoorHingeRightTransform.Find("Door_Leaf");
+                        var hwR = leafR != null ? leafR.Find("Door_BrassHardware") : null;
+                        if (hwR != null)
+                        {
+                            float yaw = Mathf.DeltaAngle(0f, hwR.localEulerAngles.y);
+                            Assert.AreEqual(0f, Mathf.Abs(yaw), 1f,
+                                $"Door '{door.DoorDisplayName}' right leaf Door_BrassHardware must keep 0 deg identity Y rotation to put FBX -X handle at -X meeting edge (got {hwR.localEulerAngles.y:F1}).");
+                            checkedHandles++;
+                        }
+                    }
+                }
+                // Guard: if Resources/Models/Prop_ArtDeco_DoorLeaf is loaded in EditMode, confirm checks ran on leaves
+                if (Resources.Load<GameObject>("Models/Prop_ArtDeco_DoorLeaf") != null)
+                {
+                    Assert.Greater(checkedHandles, 0, "Expected at least one Door_BrassHardware mesh to be validated.");
+                }
+
+                // Verify Persian door prompts contain zero English leaks
+                TomorrowsCrime.Localization.LocalizationManager.SetLanguage(TomorrowsCrime.Localization.GameLanguage.Persian);
+                string[] prompts = { "Close Music Salon Double Door [E]", "Open Room 102 VIP Suite Door [E]" };
+                string[] forbiddenEn = { "Music", "Salon", "Double", "VIP", "Room", "Door", "Open", "Close" };
+                foreach (var p in prompts)
+                {
+                    string fa = TomorrowsCrime.Localization.LocalizationManager.TranslateText(p);
+                    Assert.IsTrue(TomorrowsCrime.Localization.PersianTextShaper.ContainsRtl(fa),
+                        $"Expected Persian translation for '{p}', got '{fa}'.");
+                    foreach (var bad in forbiddenEn)
+                    {
+                        Assert.IsFalse(fa.IndexOf(bad, System.StringComparison.OrdinalIgnoreCase) >= 0,
+                            $"Door prompt '{p}' leaked English token '{bad}' in Persian output: '{fa}'.");
+                    }
+                }
+            }
+            finally
+            {
+                TomorrowsCrime.Localization.LocalizationManager.SetLanguage(prevLang);
+                Object.DestroyImmediate(testRoot);
+            }
+        }
+
+        [Test]
+        public void CharacterOverhaul_HeadsAndBodiesExported_AndDialogueExpressionsRespondToPersianAndEnglish()
+        {
+            string modelsDir = System.IO.Path.Combine(Application.dataPath, "_Project", "Resources", "Models");
+            string[] expectedModels =
+            {
+                "Character_Head_Male_Sharp.fbx",
+                "Character_Head_Male_Distinguished.fbx",
+                "Character_Head_Female_Elegant.fbx",
+                "Body_SuitCoat_Male.fbx",
+                "Body_TrenchCoat_Female.fbx",
+                "Limb_Arm_Tailored_L.fbx",
+                "Limb_Arm_Tailored_R.fbx",
+                "Limb_Leg_Trouser.fbx"
+            };
+            foreach (var fbx in expectedModels)
+            {
+                string path = System.IO.Path.Combine(modelsDir, fbx);
+                Assert.IsTrue(System.IO.File.Exists(path), $"Missing sculpted character FBX: {path}");
+                Assert.Greater(new System.IO.FileInfo(path).Length, 15000L, $"FBX unexpectedly small: {path}");
+            }
+
+            var npcGo = new GameObject("TestNPC_Expressive");
+            try
+            {
+                var anim = npcGo.AddComponent<TomorrowsCrime.NPC.NPCProceduralAnimator>();
+                anim.NotifySpokenLine("ساکره بلو! کارآگاه، چرا به آشپزخانه من آمده‌اید؟", TomorrowsCrime.NPC.NPCEmotion.Angry, 0.95f);
+                Assert.AreEqual(TomorrowsCrime.NPC.NPCEmotion.Angry, anim.CurrentEmotion);
+                anim.NotifySpokenLine("Bonsoir, Detective! خوشحالم که اینجا هستید.", TomorrowsCrime.NPC.NPCEmotion.WarmSmile, 0.85f);
+                Assert.AreEqual(TomorrowsCrime.NPC.NPCEmotion.WarmSmile, anim.CurrentEmotion);
+                anim.StopDialogueExpression();
+            }
+            finally
+            {
+                Object.DestroyImmediate(npcGo);
+            }
+        }
+
+        [Test]
+        public void HUDToast_DynamicHeightGrowsForMultiLinePersianHints()
+        {
+            float shortH = TomorrowsCrime.UI.HUD.GameHUDView.CalculateDynamicToastHeight(18f, 18f);
+            float fourLineH = TomorrowsCrime.UI.HUD.GameHUDView.CalculateDynamicToastHeight(18f, 76f);
+            float longH = TomorrowsCrime.UI.HUD.GameHUDView.CalculateDynamicToastHeight(18f, 114f);
+
+            Assert.GreaterOrEqual(shortH, 56f, "Toast height must keep a clean minimum.");
+            Assert.GreaterOrEqual(fourLineH, 110f, "Four-line Persian Arthur hint must expand well beyond 66px.");
+            Assert.GreaterOrEqual(fourLineH, 18f + 76f + 20f, "Toast height must preserve at least 20px combined vertical padding.");
+            Assert.Greater(longH, fourLineH, "Toast height must grow strictly as body text height increases.");
+        }
+
+        [Test]
+        public void CrimeSceneDoor_StaysUnlockedAndOpenAcrossAllRoomsAndAfterLoopReset()
+        {
+            string[] crimeRooms = { "room_guest_101", "room_guest_102", "room_staff_office", "room_utility" };
+            string[] roomKeys = { "obj_key_room_101", "obj_key_room_102", "obj_key_staff_office", "obj_key_staff_office" };
+            string[] expectedDoorTokens = { "room101", "room102", "office", "utility" };
+
+            for (int i = 0; i < crimeRooms.Length; i++)
+            {
+                var testRoot = new GameObject($"TestRoot_CrimeDoor_{crimeRooms[i]}");
+                try
+                {
+                    var rooms = HotelLayoutTemplate.CreateMeridianHouseLayout();
+                    var mats = new Dictionary<string, Material>();
+                    HotelBuilder.BuildHotelEnvironment(testRoot.transform, rooms, mats);
+
+                    var truth = new MysteryGroundTruth
+                    {
+                        CrimeSceneRoomId = crimeRooms[i],
+                        RequiredAccessKeyId = roomKeys[i]
+                    };
+
+                    CrimeSceneBuilder.UnlockCrimeSceneDoor(testRoot.transform, truth, rooms);
+
+                    var doors = testRoot.GetComponentsInChildren<InteractableDoor>(true);
+                    InteractableDoor targetDoor = null;
+                    foreach (var d in doors)
+                    {
+                        if (d.DoorId != null && d.DoorId.IndexOf(expectedDoorTokens[i], System.StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            targetDoor = d;
+                            break;
+                        }
+                    }
+
+                    Assert.IsNotNull(targetDoor, $"Expected entrance door for crime scene room '{crimeRooms[i]}'.");
+                    Assert.IsTrue(targetDoor.IsCrimeSceneDoor, $"{crimeRooms[i]} door must be flagged IsCrimeSceneDoor.");
+                    Assert.AreEqual(DoorLockState.Unlocked, targetDoor.LockState, $"{crimeRooms[i]} door must start Unlocked.");
+                    Assert.AreEqual(DoorOpenState.Open, targetDoor.OpenState, $"{crimeRooms[i]} door must start Open.");
+                    Assert.IsFalse(targetDoor.NavObstacle != null && targetDoor.NavObstacle.enabled,
+                        $"{crimeRooms[i]} open door NavObstacle must be disabled.");
+
+                    // Simulate 20-minute round reset across ALL doors
+                    foreach (var d in doors)
+                    {
+                        d.OnLoopReset();
+                    }
+
+                    Assert.AreEqual(DoorLockState.Unlocked, targetDoor.LockState,
+                        $"{crimeRooms[i]} door must STAY Unlocked after OnLoopReset so player is never trapped inside.");
+                    Assert.AreEqual(DoorOpenState.Open, targetDoor.OpenState,
+                        $"{crimeRooms[i]} door must STAY Open after OnLoopReset.");
+
+                    // Unrelated locked guest door (e.g. Room 103) must still restore to Locked
+                    foreach (var d in doors)
+                    {
+                        if (d.DoorId != null && d.DoorId.IndexOf("room103", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            Assert.AreEqual(DoorLockState.Locked, d.LockState,
+                                "Non-crime-scene locked door (Room 103) should remain Locked after loop reset.");
+                        }
+                    }
+                }
+                finally
+                {
+                    Object.DestroyImmediate(testRoot);
+                }
+            }
+        }
+
+        [Test]
+        public void Typography_BundledPersianAndEnglishFontsExistAndSwitchCleanly()
+        {
+            string fontsDir = System.IO.Path.Combine(Application.dataPath, "_Project", "Resources", "Fonts");
+            string[] expectedFonts =
+            {
+                "Vazirmatn-Regular.ttf",
+                "Vazirmatn-Bold.ttf",
+                "Cinzel-Bold.ttf",
+                "Lora-Medium.ttf",
+                "Lora-Bold.ttf"
+            };
+
+            foreach (string fn in expectedFonts)
+            {
+                string fullPath = System.IO.Path.Combine(fontsDir, fn);
+                Assert.IsTrue(System.IO.File.Exists(fullPath), $"Bundled font file missing: {fullPath}");
+                byte[] bytes = System.IO.File.ReadAllBytes(fullPath);
+                Assert.Greater(bytes.Length, 30000, $"Bundled font '{fn}' is unexpectedly small ({bytes.Length} bytes).");
+                bool validTtf = (bytes[0] == 0x00 && bytes[1] == 0x01 && bytes[2] == 0x00 && bytes[3] == 0x00) ||
+                                (bytes[0] == (byte)'t' && bytes[1] == (byte)'r' && bytes[2] == (byte)'u' && bytes[3] == (byte)'e');
+                Assert.IsTrue(validTtf, $"Bundled font '{fn}' does not have a valid TrueType header.");
+            }
+
+            var prevLang = TomorrowsCrime.Localization.LocalizationManager.CurrentLanguage;
+            try
+            {
+                var bodyStyle = new GUIStyle();
+                var titleStyle = new GUIStyle { fontStyle = FontStyle.Bold };
+                var faButtonStyle = new GUIStyle { fontStyle = FontStyle.Bold };
+
+                TomorrowsCrime.Localization.LocalizationManager.SetLanguage(TomorrowsCrime.Localization.GameLanguage.English);
+                TomorrowsCrime.UI.Styling.UITheme.EnsureFont(bodyStyle);
+                TomorrowsCrime.UI.Styling.UITheme.EnsureFont(titleStyle, isDisplay: true);
+                TomorrowsCrime.UI.Styling.UITheme.EnsureFontForText(faButtonStyle, "فارسی");
+
+                if (TomorrowsCrime.UI.Styling.UITheme.EnglishBodyFont != null &&
+                    TomorrowsCrime.UI.Styling.UITheme.PersianBoldFont != null)
+                {
+                    Assert.AreSame(TomorrowsCrime.UI.Styling.UITheme.EnglishBodyFont, bodyStyle.font,
+                        "English body style must use EnglishBodyFont (Lora-Medium).");
+                    Assert.AreSame(TomorrowsCrime.UI.Styling.UITheme.EnglishDisplayFont, titleStyle.font,
+                        "English display title must use EnglishDisplayFont (Cinzel-Bold).");
+                    Assert.AreSame(TomorrowsCrime.UI.Styling.UITheme.PersianBoldFont, faButtonStyle.font,
+                        "Persian language button must use PersianBoldFont (Vazirmatn-Bold) even while in English mode.");
+                }
+
+                TomorrowsCrime.Localization.LocalizationManager.SetLanguage(TomorrowsCrime.Localization.GameLanguage.Persian);
+                TomorrowsCrime.UI.Styling.UITheme.EnsureFont(bodyStyle);
+                TomorrowsCrime.UI.Styling.UITheme.EnsureFont(titleStyle, isDisplay: true);
+
+                if (TomorrowsCrime.UI.Styling.UITheme.PersianRegularFont != null &&
+                    TomorrowsCrime.UI.Styling.UITheme.PersianBoldFont != null)
+                {
+                    Assert.AreSame(TomorrowsCrime.UI.Styling.UITheme.PersianRegularFont, bodyStyle.font,
+                        "Persian body style must use PersianRegularFont (Vazirmatn-Regular).");
+                    Assert.AreSame(TomorrowsCrime.UI.Styling.UITheme.PersianBoldFont, titleStyle.font,
+                        "Persian display title must use PersianBoldFont (Vazirmatn-Bold).");
+                }
+            }
+            finally
+            {
+                TomorrowsCrime.Localization.LocalizationManager.SetLanguage(prevLang);
+            }
+        }
+
+        [Test]
+        public void ControlsRebinding_UpdatesBindingsSwapsConflictsAndPropagatesToArthurAndPrompts()
+        {
+            var prevLang = TomorrowsCrime.Localization.LocalizationManager.CurrentLanguage;
+            try
+            {
+                TomorrowsCrime.Settings.InputBindings.ResetToDefaults();
+
+                // Reserved Escape key must be rejected
+                Assert.IsFalse(TomorrowsCrime.Settings.InputBindings.TrySetBinding(
+                    TomorrowsCrime.Settings.ControlAction.Interact, KeyCode.Escape, out _),
+                    "Escape must remain reserved and cannot be assigned to a gameplay action.");
+
+                int verBefore = TomorrowsCrime.Settings.InputBindings.BindingsVersion;
+                Assert.IsTrue(TomorrowsCrime.Settings.InputBindings.TrySetBinding(
+                    TomorrowsCrime.Settings.ControlAction.AskArthur, KeyCode.V, out var swap0));
+                Assert.IsNull(swap0);
+                Assert.Greater(TomorrowsCrime.Settings.InputBindings.BindingsVersion, verBefore);
+
+                Assert.IsTrue(TomorrowsCrime.Settings.InputBindings.TrySetBinding(
+                    TomorrowsCrime.Settings.ControlAction.CaseDossier, KeyCode.I, out _));
+                Assert.IsTrue(TomorrowsCrime.Settings.InputBindings.TrySetBinding(
+                    TomorrowsCrime.Settings.ControlAction.Flashlight, KeyCode.L, out _));
+                Assert.IsTrue(TomorrowsCrime.Settings.InputBindings.TrySetBinding(
+                    TomorrowsCrime.Settings.ControlAction.Magnifier, KeyCode.Z, out _));
+                Assert.IsTrue(TomorrowsCrime.Settings.InputBindings.TrySetBinding(
+                    TomorrowsCrime.Settings.ControlAction.KnockDoor, KeyCode.B, out _));
+                Assert.IsTrue(TomorrowsCrime.Settings.InputBindings.TrySetBinding(
+                    TomorrowsCrime.Settings.ControlAction.Interact, KeyCode.U, out _));
+
+                // Conflict swap: moving Flashlight onto U must swap Interact onto L
+                Assert.IsTrue(TomorrowsCrime.Settings.InputBindings.TrySetBinding(
+                    TomorrowsCrime.Settings.ControlAction.Flashlight, KeyCode.U, out var swapped));
+                Assert.AreEqual(TomorrowsCrime.Settings.ControlAction.Interact, swapped);
+                Assert.AreEqual(KeyCode.U, TomorrowsCrime.Settings.InputBindings.GetBinding(TomorrowsCrime.Settings.ControlAction.Flashlight));
+                Assert.AreEqual(KeyCode.L, TomorrowsCrime.Settings.InputBindings.GetBinding(TomorrowsCrime.Settings.ControlAction.Interact));
+
+                // Re-assign distinct values for clean tip assertions
+                Assert.IsTrue(TomorrowsCrime.Settings.InputBindings.TrySetBinding(
+                    TomorrowsCrime.Settings.ControlAction.Flashlight, KeyCode.L, out _));
+                Assert.AreEqual(KeyCode.U, TomorrowsCrime.Settings.InputBindings.GetBinding(TomorrowsCrime.Settings.ControlAction.Interact));
+
+                // Arthur Field Manual Tip MUST reflect rebound keys in BOTH English & Persian
+                TomorrowsCrime.Localization.LocalizationManager.SetLanguage(TomorrowsCrime.Localization.GameLanguage.English);
+                string tipEn = TomorrowsCrime.Investigation.CaseGuidanceService.GetFieldManualTip();
+                Assert.IsTrue(tipEn.Contains("Press L "), $"Expected rebound Flashlight key L in EN tip: {tipEn}");
+                Assert.IsTrue(tipEn.Contains("hold Z "), $"Expected rebound Magnifier key Z in EN tip: {tipEn}");
+                Assert.IsTrue(tipEn.Contains("press B "), $"Expected rebound Knock key B in EN tip: {tipEn}");
+                Assert.IsTrue(tipEn.Contains("press I "), $"Expected rebound Dossier key I in EN tip: {tipEn}");
+                Assert.IsFalse(tipEn.Contains("Right-Click"), $"EN tip leaked default Right-Click: {tipEn}");
+                Assert.IsFalse(tipEn.Contains("press Tab"), $"EN tip leaked default Tab: {tipEn}");
+
+                TomorrowsCrime.Localization.LocalizationManager.SetLanguage(TomorrowsCrime.Localization.GameLanguage.Persian);
+                string tipFa = TomorrowsCrime.Investigation.CaseGuidanceService.GetFieldManualTip();
+                Assert.IsTrue(tipFa.Contains("کلید L"), $"Expected rebound Flashlight key L in FA tip: {tipFa}");
+                Assert.IsTrue(tipFa.Contains("کلید Z"), $"Expected rebound Magnifier key Z in FA tip: {tipFa}");
+                Assert.IsTrue(tipFa.Contains("کلید B"), $"Expected rebound Knock key B in FA tip: {tipFa}");
+                Assert.IsTrue(tipFa.Contains("کلید I"), $"Expected rebound Dossier key I in FA tip: {tipFa}");
+                Assert.IsFalse(tipFa.Contains("کلیک راست"), $"FA tip leaked default کلیک راست: {tipFa}");
+                Assert.IsFalse(tipFa.Contains("Tab"), $"FA tip leaked default Tab: {tipFa}");
+
+                // Dynamic prompts & Persian translation preserve live rebound keys
+                string elevFa = TomorrowsCrime.Localization.LocalizationManager.TranslateText("Call Elevator to Floor 1 [U]");
+                Assert.IsTrue(elevFa.Contains("[U]"), $"Expected live [U] key in Persian elevator prompt: {elevFa}");
+                Assert.IsFalse(elevFa.Contains("[E]"), $"Elevator prompt leaked stale [E]: {elevFa}");
+
+                string knockFa = TomorrowsCrime.Localization.LocalizationManager.TranslateText("[B] Knock on Door");
+                Assert.IsTrue(knockFa.Contains("[B]") && knockFa.Contains("در زدن"), $"Expected live [B] Persian knock prompt: {knockFa}");
+
+                string snapNext = TomorrowsCrime.Investigation.CaseGuidanceService.EvaluateProgress().NextObjectiveShort;
+                // When not at final stage, just verify GetMoveGroupLabel matches defaults
+                Assert.AreEqual("W A S D", TomorrowsCrime.Settings.InputBindings.GetMoveGroupLabel());
+                Assert.IsNotNull(snapNext);
+            }
+            finally
+            {
+                TomorrowsCrime.Settings.InputBindings.ResetToDefaults();
+                TomorrowsCrime.Localization.LocalizationManager.SetLanguage(prevLang);
+            }
+        }
     }
 }
