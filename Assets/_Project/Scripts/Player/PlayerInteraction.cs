@@ -2,6 +2,7 @@ using UnityEngine;
 using TomorrowsCrime.Core;
 using TomorrowsCrime.Investigation;
 using TomorrowsCrime.PhysicsEngine;
+using TomorrowsCrime.Settings;
 using TomorrowsCrime.World;
 
 namespace TomorrowsCrime.Player
@@ -59,7 +60,7 @@ namespace TomorrowsCrime.Player
             {
                 CurrentInteractable = null;
                 CurrentPrompt = $"Seated in {_playerController.SeatedSurfaceName ?? "Chair"}";
-                SecondaryPrompt = "[Space / E / W] Stand Up";
+                SecondaryPrompt = $"[{InputBindings.GetKeyLabel(ControlAction.Jump)} / {InputBindings.GetKeyLabel(ControlAction.Interact)} / {InputBindings.GetKeyLabel(ControlAction.MoveForward)}] Stand Up";
                 _hoveredDoor = null;
                 return;
             }
@@ -118,7 +119,7 @@ namespace TomorrowsCrime.Player
                     if (interactable is InteractableDoor door && door.IsClosed)
                     {
                         _hoveredDoor = door;
-                        SecondaryPrompt = "[K] Knock on Door";
+                        SecondaryPrompt = $"{InputBindings.GetBracketTag(ControlAction.KnockDoor)} Knock on Door";
                     }
                     break;
                 }
@@ -129,18 +130,18 @@ namespace TomorrowsCrime.Player
             {
                 if (_grabber.IsHoldingProp)
                 {
-                    SecondaryPrompt = "[LMB] Throw  •  [RMB / Q] Set Down  •  [Scroll] Distance";
+                    SecondaryPrompt = $"[LMB] Throw  •  [RMB / {InputBindings.GetKeyLabel(ControlAction.DropProp)}] Set Down  •  [Scroll] Distance";
                 }
                 else if (string.IsNullOrEmpty(SecondaryPrompt) && _grabber.HoveredGrabbableProp != null)
                 {
-                    SecondaryPrompt = $"[G] Pick Up {_grabber.HoveredGrabbableProp.DisplayName}";
+                    SecondaryPrompt = $"{InputBindings.GetBracketTag(ControlAction.GrabProp)} Pick Up {_grabber.HoveredGrabbableProp.DisplayName}";
                 }
             }
         }
 
         private void HandleInteractionInput()
         {
-            if (Input.GetKeyDown(KeyCode.E) && HasInteractable)
+            if (InputBindings.GetKeyDown(ControlAction.Interact) && HasInteractable)
             {
                 try
                 {
@@ -152,7 +153,7 @@ namespace TomorrowsCrime.Player
                     Debug.LogError($"[PlayerInteraction] Error during interaction with {CurrentInteractable}: {ex}");
                 }
             }
-            else if (Input.GetKeyDown(KeyCode.K) && _hoveredDoor != null && _hoveredDoor.IsClosed)
+            else if (InputBindings.GetKeyDown(ControlAction.KnockDoor) && _hoveredDoor != null && _hoveredDoor.IsClosed)
             {
                 _playerController?.ViewmodelAnimator?.TriggerKnockAction();
                 _playerController?.TriggerCameraNudge(new Vector3(1.1f, 0f, 0.6f));

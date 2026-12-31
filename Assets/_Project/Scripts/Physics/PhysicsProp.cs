@@ -1,5 +1,6 @@
 using UnityEngine;
 using TomorrowsCrime.Core;
+using TomorrowsCrime.Settings;
 
 namespace TomorrowsCrime.PhysicsEngine
 {
@@ -47,7 +48,9 @@ namespace TomorrowsCrime.PhysicsEngine
         public float ThrowForceMultiplier => throwForceMultiplier;
 
         // IInteractable implementation
-        public string InteractionPrompt => _isHeld ? "Drop [E] | Throw [Left Click]" : $"Pick Up {propDisplayName} [E]";
+        public string InteractionPrompt => _isHeld
+            ? $"Drop {InputBindings.GetBracketTag(ControlAction.Interact)} | Throw [Left Click]"
+            : $"Pick Up {propDisplayName} {InputBindings.GetBracketTag(ControlAction.Interact)}";
         public bool CanInteract => true;
 
         private void Awake()

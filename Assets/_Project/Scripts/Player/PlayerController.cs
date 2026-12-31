@@ -282,8 +282,9 @@ namespace TomorrowsCrime.Player
             }
             _viewmodelAnimator?.UpdateViewmodel(true, false, false, false, _lastMouseX, _lastMouseY);
 
-            if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.C) || Input.GetKeyDown(KeyCode.LeftControl)
-                || Input.GetKeyDown(KeyCode.E) || Mathf.Abs(Input.GetAxisRaw("Vertical")) > 0.5f)
+            if (InputBindings.GetKeyDown(ControlAction.Jump) || InputBindings.GetKeyDown(ControlAction.Crouch)
+                || (!InputBindings.IsKeyBound(KeyCode.LeftControl) && Input.GetKeyDown(KeyCode.LeftControl))
+                || InputBindings.GetKeyDown(ControlAction.Interact) || Mathf.Abs(InputBindings.GetVerticalAxis()) > 0.5f)
             {
                 StandUp();
             }
@@ -291,16 +292,16 @@ namespace TomorrowsCrime.Player
 
         private void HandleDetectiveTools()
         {
-            // [F] Toggle Vintage Brass Detective Flashlight
-            if (Input.GetKeyDown(KeyCode.F))
+            // Toggle Vintage Brass Detective Flashlight
+            if (InputBindings.GetKeyDown(ControlAction.Flashlight))
             {
                 _isFlashlightOn = !_isFlashlightOn;
                 _viewmodelAnimator?.SetFlashlight(_isFlashlightOn);
                 AudioManager.Instance?.PlayFlashlightClick();
             }
 
-            // [T] Check Art Deco Brass Pocket Watch
-            if (Input.GetKeyDown(KeyCode.T))
+            // Check Art Deco Brass Pocket Watch
+            if (InputBindings.GetKeyDown(ControlAction.PocketWatch))
             {
                 _viewmodelAnimator?.TriggerPocketWatchCheck(3.6f);
                 AudioManager.Instance?.PlayPocketWatchOpen();
@@ -313,10 +314,10 @@ namespace TomorrowsCrime.Player
                 }
             }
 
-            // [RMB Hold] Detective Magnifying Glass Focus (when not carrying a physics prop)
+            // Detective Magnifying Glass Focus (when not carrying a physics prop)
             var grabber = GetComponent<TomorrowsCrime.PhysicsEngine.PlayerPhysicsGrabber>();
             bool holdingProp = grabber != null && grabber.IsHoldingProp;
-            bool wantMag = !holdingProp && Input.GetMouseButton(1);
+            bool wantMag = !holdingProp && InputBindings.GetKey(ControlAction.Magnifier);
             if (wantMag != _isMagnifying)
             {
                 _isMagnifying = wantMag;
@@ -342,7 +343,7 @@ namespace TomorrowsCrime.Player
             _cameraPitch = Mathf.Clamp(_cameraPitch, minPitch, maxPitch);
 
             // Dynamic camera roll into strafing motion + damped physical interaction recoil
-            float horizontalInput = _isSeated ? 0f : Input.GetAxisRaw("Horizontal");
+            float horizontalInput = _isSeated ? 0f : InputBindings.GetHorizontalAxis();
             float targetRoll = -horizontalInput * strafeCameraTilt;
             _cameraRoll = Mathf.Lerp(_cameraRoll, targetRoll, ExpDamp(7f));
             _cameraPunchEuler = Vector3.SmoothDamp(_cameraPunchEuler, Vector3.zero, ref _cameraPunchVelocity, 0.14f);
@@ -355,7 +356,7 @@ namespace TomorrowsCrime.Player
 
         private void HandleCrouch()
         {
-            if (Input.GetKeyDown(KeyCode.C) || Input.GetKeyDown(KeyCode.LeftControl))
+            if (InputBindings.GetKeyDown(ControlAction.Crouch) || (!InputBindings.IsKeyBound(KeyCode.LeftControl) && Input.GetKeyDown(KeyCode.LeftControl)))
             {
                 _isCrouching = !_isCrouching;
             }
@@ -384,10 +385,10 @@ namespace TomorrowsCrime.Player
             }
             _wasGroundedLastFrame = isGrounded;
 
-            float horizontal = Input.GetAxisRaw("Horizontal");
-            float vertical = Input.GetAxisRaw("Vertical");
+            float horizontal = InputBindings.GetHorizontalAxis();
+            float vertical = InputBindings.GetVerticalAxis();
 
-            bool isSprinting = !_isCrouching && Input.GetKey(KeyCode.LeftShift);
+            bool isSprinting = !_isCrouching && InputBindings.GetKey(ControlAction.Sprint);
             float targetSpeed = _isCrouching ? crouchSpeed : (isSprinting ? sprintSpeed : walkSpeed);
 
             Vector3 inputDirection = (transform.forward * vertical + transform.right * horizontal);
@@ -418,7 +419,7 @@ namespace TomorrowsCrime.Player
             {
                 if (_verticalVelocity < 0f) _verticalVelocity = -1.5f;
 
-                if (Input.GetKeyDown(KeyCode.Space) && !_isCrouching)
+                if (InputBindings.GetKeyDown(ControlAction.Jump) && !_isCrouching)
                 {
                     _verticalVelocity = jumpForce;
                     AudioManager.Instance?.PlayFootstep(true, DetectFloorSurface());
@@ -486,11 +487,11 @@ namespace TomorrowsCrime.Player
 
             Vector3 horizontalMove = transform.position - _lastPosition;
             horizontalMove.y = 0f;
-            bool isMoving = _characterController.isGrounded && (Input.GetAxisRaw("Horizontal") != 0f || Input.GetAxisRaw("Vertical") != 0f);
+            bool isMoving = _characterController.isGrounded && (InputBindings.GetHorizontalAxis() != 0f || InputBindings.GetVerticalAxis() != 0f);
 
             if (isMoving)
             {
-                bool isSprinting = !_isCrouching && Input.GetKey(KeyCode.LeftShift);
+                bool isSprinting = !_isCrouching && InputBindings.GetKey(ControlAction.Sprint);
                 float speedMultiplier = isSprinting ? 1.4f : (_isCrouching ? 0.7f : 1.0f);
                 _bobTimer += Time.deltaTime * bobFrequency * speedMultiplier;
 

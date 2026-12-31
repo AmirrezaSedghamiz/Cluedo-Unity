@@ -271,7 +271,7 @@ namespace TomorrowsCrime.Player
                 alignment = TextAnchor.MiddleCenter,
                 fontSize = 22
             };
-            UITheme.EnsureFont(_titleStyle);
+            UITheme.EnsureFont(_titleStyle, isDisplay: true);
             _titleStyle.alignment = TextAnchor.MiddleCenter;
             _titleStyle.normal.textColor = new Color(UITheme.BrassHighlight.r, UITheme.BrassHighlight.g, UITheme.BrassHighlight.b, alpha);
             GUI.Label(new Rect(panelX, panelY + 8f, panelW, 32f), title, _titleStyle);

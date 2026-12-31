@@ -7,6 +7,7 @@ using TomorrowsCrime.Localization;
 using TomorrowsCrime.Procedural.Core;
 using TomorrowsCrime.Procedural.Hotel;
 using TomorrowsCrime.Procedural.Mystery;
+using TomorrowsCrime.Settings;
 using TomorrowsCrime.World;
 
 namespace TomorrowsCrime.Investigation
@@ -120,9 +121,10 @@ namespace TomorrowsCrime.Investigation
             }
             else
             {
+                string dossierTag = InputBindings.GetBracketTag(ControlAction.CaseDossier);
                 nextShort = LocalizationManager.Pick(
-                    "Cross-check clues & open [TAB] to accuse",
-                    "سرنخ‌ها را تطبیق دهید و با [TAB] اتهام بزنید");
+                    $"Cross-check clues & open {dossierTag} to accuse",
+                    $"سرنخ‌ها را تطبیق دهید و با {dossierTag} اتهام بزنید");
             }
 
             return new CluedoProgressSnapshot(
@@ -163,9 +165,11 @@ namespace TomorrowsCrime.Investigation
                     "مدارک فیزیکی فقط نیمی از ماجرا را می‌گویند رئیس. دست‌کم از سه مهمان یا کارمند درباره حضورشان در نیمه‌شب بپرسید و ببینید روایت چه کسی با بقیه تناقض دارد.");
             }
 
+            string dossierEn = InputBindings.GetSpokenKeyName(ControlAction.CaseDossier, false);
+            string dossierFa = InputBindings.GetSpokenKeyName(ControlAction.CaseDossier, true);
             return LocalizationManager.Pick(
-                "You've assembled solid pieces across every Cluedo pillar, Chief! Confront your top suspects with the evidence you found, then open your Case Dossier with Tab whenever you're ready to make the final accusation.",
-                "در هر چهار رکن کلیدو سرنخ‌های محکمی جمع کرده‌اید رئیس! مدارک را جلوی مظنونان اصلی رو کنید و هر وقت آماده بودید با کلید Tab پرونده را باز کنید و اتهام نهایی را ثبت کنید.");
+                $"You've assembled solid pieces across every Cluedo pillar, Chief! Confront your top suspects with the evidence you found, then open your Case Dossier with {dossierEn} whenever you're ready to make the final accusation.",
+                $"در هر چهار رکن کلیدو سرنخ‌های محکمی جمع کرده‌اید رئیس! مدارک را جلوی مظنونان اصلی رو کنید و هر وقت آماده بودید با {dossierFa} پرونده را باز کنید و اتهام نهایی را ثبت کنید.");
         }
 
         /// <summary>
@@ -246,13 +250,15 @@ namespace TomorrowsCrime.Investigation
                     MurderMethod.SharpCleaver => "ضربه با ساطور آشپزخانه",
                     _ => "جنایت مرموز"
                 };
+                string dossierFa = InputBindings.GetSpokenKeyName(ControlAction.CaseDossier, true);
                 return SanitizeNeverLeakCulprit(
-                    $"سرنخ‌های فیزیکی را کنار هم گذاشته‌ایم رئیس. شیوه قتل «{methodFa}» بوده است؛ پرونده را با Tab مرور کنید، ببینید چه کسی انگیزه و دسترسی به آن بخش را داشته و با مدرک به سراغ مظنون اصلی بروید!",
+                    $"سرنخ‌های فیزیکی را کنار هم گذاشته‌ایم رئیس. شیوه قتل «{methodFa}» بوده است؛ پرونده را با {dossierFa} مرور کنید، ببینید چه کسی انگیزه و دسترسی به آن بخش را داشته و با مدرک به سراغ مظنون اصلی بروید!",
                     gt);
             }
 
+            string dossierEn = InputBindings.GetSpokenKeyName(ControlAction.CaseDossier, false);
             return SanitizeNeverLeakCulprit(
-                $"We've uncovered the physical threads, Chief. The killer's method was {FormatMethodNeutral(gt.Method)} — review your Case Dossier with Tab, compare who had motive and access to that wing, and confront your chief suspect with the evidence!",
+                $"We've uncovered the physical threads, Chief. The killer's method was {FormatMethodNeutral(gt.Method)} — review your Case Dossier with {dossierEn}, compare who had motive and access to that wing, and confront your chief suspect with the evidence!",
                 gt);
         }
 
@@ -372,9 +378,19 @@ namespace TomorrowsCrime.Investigation
 
         public static string GetFieldManualTip()
         {
+            string torchEn = InputBindings.GetSpokenKeyName(ControlAction.Flashlight, false);
+            string magEn = InputBindings.GetSpokenKeyName(ControlAction.Magnifier, false);
+            string knockEn = InputBindings.GetSpokenKeyName(ControlAction.KnockDoor, false);
+            string dossierEn = InputBindings.GetSpokenKeyName(ControlAction.CaseDossier, false);
+
+            string torchFa = InputBindings.GetSpokenKeyName(ControlAction.Flashlight, true);
+            string magFa = InputBindings.GetSpokenKeyName(ControlAction.Magnifier, true);
+            string knockFa = InputBindings.GetSpokenKeyName(ControlAction.KnockDoor, true);
+            string dossierFa = InputBindings.GetSpokenKeyName(ControlAction.CaseDossier, true);
+
             return LocalizationManager.Pick(
-                "Here is how we crack a Meridian House case cleanly, Chief: solve four questions — Culprit, Weapon, Crime Scene, and Motive. Press F for your brass torch in dark rooms, hold Right-Click for your magnifying glass, press K to knock on closed doors, and press Tab anytime to review clues and submit your final accusation.",
-                "برای حل بی‌نقص پرونده مریدین چهار پرسش را روشن کنید رئیس: قاتل، سلاح، اتاق جرم و انگیزه. کلید F برای چراغ‌قوه، کلیک راست برای ذره‌بین، کلید K برای در زدن و کلید Tab برای باز کردن پرونده و ثبت اتهام نهایی.");
+                $"Here is how we crack a Meridian House case cleanly, Chief: solve four questions — Culprit, Weapon, Crime Scene, and Motive. Press {torchEn} for your brass torch in dark rooms, hold {magEn} for your magnifying glass, press {knockEn} to knock on closed doors, and press {dossierEn} anytime to review clues and submit your final accusation.",
+                $"برای حل بی‌نقص پرونده مریدین چهار پرسش را روشن کنید رئیس: قاتل، سلاح، اتاق جرم و انگیزه. {torchFa} برای چراغ‌قوه، {magFa} برای ذره‌بین، {knockFa} برای در زدن و {dossierFa} برای باز کردن پرونده و ثبت اتهام نهایی.");
         }
 
         /// <summary>

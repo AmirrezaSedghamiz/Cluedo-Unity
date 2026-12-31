@@ -3,6 +3,7 @@ using TomorrowsCrime.Audio;
 using TomorrowsCrime.Core;
 using TomorrowsCrime.NPC;
 using TomorrowsCrime.Player;
+using TomorrowsCrime.Settings;
 using TomorrowsCrime.UI.Core;
 using TomorrowsCrime.UI.Styling;
 
@@ -26,8 +27,8 @@ namespace TomorrowsCrime.World
         public bool IsOn => isOn;
         public bool CanInteract => true;
         public string InteractionPrompt => isOn
-            ? $"Switch Off {lampDisplayName} [E]"
-            : $"Switch On {lampDisplayName} [E]";
+            ? $"Switch Off {lampDisplayName} {InputBindings.GetBracketTag(ControlAction.Interact)}"
+            : $"Switch On {lampDisplayName} {InputBindings.GetBracketTag(ControlAction.Interact)}";
 
         public void Configure(string displayName, Light lampLight, Renderer shade, bool startOn = true)
         {
@@ -106,8 +107,8 @@ namespace TomorrowsCrime.World
         public bool IsOpen => _isOpen;
         public bool CanInteract => true;
         public string InteractionPrompt => _isOpen
-            ? $"Close {drawerDisplayName} [E]"
-            : $"Search {drawerDisplayName} [E]";
+            ? $"Close {drawerDisplayName} {InputBindings.GetBracketTag(ControlAction.Interact)}"
+            : $"Search {drawerDisplayName} {InputBindings.GetBracketTag(ControlAction.Interact)}";
 
         public void Configure(string displayName, Transform slideTransform, Vector3 slideOffset, string note = "")
         {
@@ -168,7 +169,7 @@ namespace TomorrowsCrime.World
         private float _cooldown;
 
         public bool CanInteract => true;
-        public string InteractionPrompt => "Ring Reception Service Bell [E]";
+        public string InteractionPrompt => $"Ring Reception Service Bell {InputBindings.GetBracketTag(ControlAction.Interact)}";
 
         public void Configure(Transform plunger)
         {
@@ -238,7 +239,7 @@ namespace TomorrowsCrime.World
         [SerializeField] private Vector3 localStandOffset = new Vector3(0f, 0.05f, 0.92f);
 
         public bool CanInteract => true;
-        public string InteractionPrompt => $"Sit in {seatDisplayName} [E]";
+        public string InteractionPrompt => $"Sit in {seatDisplayName} {InputBindings.GetBracketTag(ControlAction.Interact)}";
 
         public void Configure(string displayName, Vector3 seatOffset, Vector3 standOffset)
         {

@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.AI;
 using TomorrowsCrime.Core;
 using TomorrowsCrime.Events;
+using TomorrowsCrime.Settings;
 using TomorrowsCrime.Simulation;
 using TomorrowsCrime.World;
 
@@ -57,8 +58,8 @@ namespace TomorrowsCrime.NPC
 
         // IInteractable Implementation
         public string InteractionPrompt => Role == TomorrowsCrime.Procedural.NPCs.NPCRole.DetectiveAssistant
-            ? $"Consult Partner {CharacterDisplayName} [E]"
-            : $"Question {CharacterDisplayName} [E]";
+            ? $"Consult Partner {CharacterDisplayName} {InputBindings.GetBracketTag(ControlAction.Interact)}"
+            : $"Question {CharacterDisplayName} {InputBindings.GetBracketTag(ControlAction.Interact)}";
         public bool CanInteract => true;
 
         public void Interact(GameObject interactor)

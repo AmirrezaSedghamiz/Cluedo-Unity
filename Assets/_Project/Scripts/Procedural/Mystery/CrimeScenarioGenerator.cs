@@ -256,8 +256,8 @@ namespace TomorrowsCrime.Procedural.Mystery
 
             return roomId switch
             {
-                "room_guest_102" => new Vector3(10.0f + jx, 5.0f, 5.2f + jz),
-                "room_guest_101" => new Vector3(0.0f + jx, 5.0f, 5.2f + jz),
+                "room_guest_102" => new Vector3(10.6f + jx, 5.0f, 6.1f + jz),
+                "room_guest_101" => new Vector3(1.2f + jx, 5.0f, 6.1f + jz),
                 "room_staff_office" => new Vector3(19.0f + jx, 0.0f, 3.2f + jz),
                 "room_utility" => new Vector3(19.5f + jx, 0.0f, -3.5f + jz),
                 _ => new Vector3(0.0f + jx, 0.0f, 0.0f + jz)

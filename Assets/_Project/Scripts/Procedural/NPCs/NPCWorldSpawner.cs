@@ -131,9 +131,9 @@ namespace TomorrowsCrime.Procedural.NPCs
             Material slateBlack = GetTexturedNPPMaterial("WoolSuiting_Black", "Tex_Fabric_WoolSuiting", new Color(0.09f, 0.09f, 0.11f), 0.17f, 0.0f, 0.42f, 3.2f);
             Material leatherBlack = GetTexturedNPPMaterial("Leather_Black", "Tex_Leather_Polished", new Color(0.08f, 0.07f, 0.07f), 0.62f, 0.04f, 0.42f, 4.0f);
             Material leatherBrown = GetTexturedNPPMaterial("Leather_Cognac", "Tex_Leather_Polished", new Color(0.28f, 0.16f, 0.09f), 0.56f, 0.03f, 0.45f, 4.0f);
-            Material hairDark = GetTexturedNPPMaterial("Hair_Dark", "Tex_Hair_Strands", new Color(0.09f, 0.065f, 0.05f), 0.38f, 0.04f, 0.58f, 3.2f);
-            Material hairWalnut = GetTexturedNPPMaterial("Hair_Auburn", "Tex_Hair_Strands", new Color(0.28f, 0.16f, 0.09f), 0.40f, 0.04f, 0.58f, 3.2f);
-            Material hairSilver = GetTexturedNPPMaterial("Hair_Silver", "Tex_Hair_Strands", new Color(0.76f, 0.76f, 0.79f), 0.36f, 0.06f, 0.55f, 3.2f);
+            Material hairDark = GetTexturedNPPMaterial("Hair_Dark", "Tex_Hair_Strands", new Color(0.09f, 0.065f, 0.05f), 0.20f, 0.02f, 0.65f, 3.6f);
+            Material hairWalnut = GetTexturedNPPMaterial("Hair_Auburn", "Tex_Hair_Strands", new Color(0.28f, 0.16f, 0.09f), 0.22f, 0.02f, 0.65f, 3.6f);
+            Material hairSilver = GetTexturedNPPMaterial("Hair_Silver", "Tex_Hair_Strands", new Color(0.74f, 0.74f, 0.77f), 0.20f, 0.04f, 0.62f, 3.6f);
 
             Material irisMat = GetMat(mats, "EyeIrisHazel", new Color(0.42f, 0.28f, 0.14f));
             if (profile.Role == NPCRole.SocietyLady) irisMat = GetMat(mats, "EyeIrisGreen", new Color(0.12f, 0.38f, 0.20f));
@@ -305,6 +305,7 @@ namespace TomorrowsCrime.Procedural.NPCs
                 Material corneaMat = GetCorneaMaterial();
                 Material lashMat = GetLashMaterial();
                 Material mouthInteriorMat = GetMouthInteriorMaterial();
+                Material teethMat = GetTeethMaterial();
 
                 // IMPORTANT: Use Renderer (not MeshRenderer!) because Head_SculptedMesh has 9 facial BlendShapes
                 // and Unity imports it as a SkinnedMeshRenderer!
@@ -325,6 +326,11 @@ namespace TomorrowsCrime.Procedural.NPCs
                     else if (n == "Head_MouthInterior")
                     {
                         rend.sharedMaterial = mouthInteriorMat;
+                        rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    }
+                    else if (n == "Head_UpperTeeth")
+                    {
+                        rend.sharedMaterial = teethMat;
                         rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                     }
                     else if (n == "Head_Eyeballs" || n == "Eye_L" || n == "Eye_R")
@@ -462,7 +468,7 @@ namespace TomorrowsCrime.Procedural.NPCs
             GameObject leftHand, rightHand;
             if (usedSculptedBody && armPrefabL != null && armPrefabR != null)
             {
-                float armX = isFemale ? 0.162f : (profile.Role == NPCRole.HeadChef ? 0.214f : 0.190f);
+                float armX = isFemale ? 0.158f : (profile.Role == NPCRole.HeadChef ? 0.208f : 0.184f);
                 var leftArm = new GameObject("Arm_L");
                 leftArm.transform.SetParent(charRoot.transform, false);
                 leftArm.transform.localPosition = new Vector3(-armX, 1.12f * heightScale, 0f);
@@ -473,7 +479,7 @@ namespace TomorrowsCrime.Procedural.NPCs
                     mr.sharedMaterial = mr.name == "Arm_Sleeve" ? jacketMat : (mr.name == "Arm_Cuff" ? shirtWhite : skinMat);
                 leftHand = new GameObject("Hand_L");
                 leftHand.transform.SetParent(leftArm.transform, false);
-                leftHand.transform.localPosition = new Vector3(0f, -0.30f, 0.02f);
+                leftHand.transform.localPosition = new Vector3(0f, -0.30f, 0.056f);
 
                 var rightArm = new GameObject("Arm_R");
                 rightArm.transform.SetParent(charRoot.transform, false);
@@ -485,7 +491,7 @@ namespace TomorrowsCrime.Procedural.NPCs
                     mr.sharedMaterial = mr.name == "Arm_Sleeve" ? jacketMat : (mr.name == "Arm_Cuff" ? shirtWhite : skinMat);
                 rightHand = new GameObject("Hand_R");
                 rightHand.transform.SetParent(rightArm.transform, false);
-                rightHand.transform.localPosition = new Vector3(0f, -0.30f, 0.02f);
+                rightHand.transform.localPosition = new Vector3(0f, -0.30f, 0.056f);
             }
             else
             {
@@ -1242,6 +1248,19 @@ namespace TomorrowsCrime.Procedural.NPCs
         }
 
         private static Material _cachedMouthInteriorMat;
+        private static Material _cachedTeethMat;
+
+        private static Material GetTeethMaterial()
+        {
+            if (_cachedTeethMat != null) return _cachedTeethMat;
+            Shader sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            _cachedTeethMat = new Material(sh) { name = "M_NPC_UpperTeeth" };
+            if (_cachedTeethMat.HasProperty("_BaseColor")) _cachedTeethMat.SetColor("_BaseColor", new Color(0.88f, 0.85f, 0.78f));
+            if (_cachedTeethMat.HasProperty("_Color")) _cachedTeethMat.SetColor("_Color", new Color(0.88f, 0.85f, 0.78f));
+            if (_cachedTeethMat.HasProperty("_Smoothness")) _cachedTeethMat.SetFloat("_Smoothness", 0.42f);
+            if (_cachedTeethMat.HasProperty("_Metallic")) _cachedTeethMat.SetFloat("_Metallic", 0.0f);
+            return _cachedTeethMat;
+        }
 
         private static Material GetMouthInteriorMaterial()
         {

@@ -550,27 +550,56 @@ namespace TomorrowsCrime.NPC
             else
             {
                 float breath = Mathf.Sin(Time.time * 2.0f + _personaSeed);
+                bool speakingHere = IsThisNpcSpeakingOrArticulating();
+                float speechAmp = speakingHere ? Mathf.Max(NPCTextToSpeechService.CurrentSpeechAmplitude, 0.35f) : 0f;
+                NPCEmotion curEm = CurrentEmotion;
+
                 if (_torsoTransform != null)
                 {
                     float t5 = ExpDamp(5.0f);
-                    _torsoTransform.localPosition = Vector3.Lerp(_torsoTransform.localPosition, _baseTorsoPos + new Vector3(0f, breath * 0.008f, 0f), t5);
-                    _torsoTransform.localRotation = Quaternion.Slerp(_torsoTransform.localRotation, _baseTorsoRot, t5);
+                    float swayX = Mathf.Sin(Time.time * (speakingHere ? 1.15f : 0.62f) + _personaSeed) * (speakingHere ? 0.012f : 0.005f);
+                    float leanPitch = 0f;
+                    float turnYaw = Mathf.Sin(Time.time * 0.85f + _personaSeed) * (speakingHere ? (2.8f + speechAmp * 3.5f) : 1.0f);
+                    float rollZ = Mathf.Cos(Time.time * 0.72f + _personaSeed) * (speakingHere ? 1.6f : 0.6f);
+                    if (speakingHere)
+                    {
+                        switch (curEm)
+                        {
+                            case NPCEmotion.Angry:      leanPitch = 5.5f + speechAmp * 2.5f; break;
+                            case NPCEmotion.Suspicious: leanPitch = 3.2f; turnYaw += 4.0f; break;
+                            case NPCEmotion.Sad:        leanPitch = 3.8f; rollZ += 1.4f; break;
+                            case NPCEmotion.Nervous:    leanPitch = 2.6f; swayX *= 1.6f; break;
+                            case NPCEmotion.Surprised:  leanPitch = -4.2f; break;
+                            case NPCEmotion.Happy:
+                            case NPCEmotion.WarmSmile:  leanPitch = -1.4f; break;
+                        }
+                    }
+                    _torsoTransform.localPosition = Vector3.Lerp(_torsoTransform.localPosition, _baseTorsoPos + new Vector3(swayX, breath * 0.009f + (speakingHere ? speechAmp * 0.004f : 0f), 0f), t5);
+                    _torsoTransform.localRotation = Quaternion.Slerp(_torsoTransform.localRotation, _baseTorsoRot * Quaternion.Euler(leanPitch, turnYaw, rollZ), t5);
                 }
                 float t6 = ExpDamp(6.0f);
                 if (_leftHipPivot != null) _leftHipPivot.localRotation = Quaternion.Slerp(_leftHipPivot.localRotation, Quaternion.identity, t6);
                 if (_rightHipPivot != null) _rightHipPivot.localRotation = Quaternion.Slerp(_rightHipPivot.localRotation, Quaternion.identity, t6);
 
-                // Expressive hand/arm gestures while speaking in dialogue or attentive idle
-                bool speakingHere = IsThisNpcSpeakingOrArticulating();
-                float speechAmp = speakingHere ? Mathf.Max(NPCTextToSpeechService.CurrentSpeechAmplitude, 0.35f) : 0f;
-                Quaternion leftArmTarget = Quaternion.identity;
-                Quaternion rightArmTarget = Quaternion.identity;
+                // Emotion-driven expressive conversational arm & hand gestures synchronized to speech rhythm
+                Quaternion leftArmTarget;
+                Quaternion rightArmTarget;
                 if (speakingHere)
                 {
-                    float g1 = Mathf.Sin(Time.time * 3.4f + _personaSeed) * (6f + speechAmp * 14f);
-                    float g2 = Mathf.Cos(Time.time * 2.6f + _personaSeed * 1.7f) * (5f + speechAmp * 11f);
-                    leftArmTarget = Quaternion.Euler(-12f - g1, 0f, -4f - speechAmp * 5f);
-                    rightArmTarget = Quaternion.Euler(-14f - g2, 0f, 4f + speechAmp * 5f);
+                    float gSpeed = (curEm == NPCEmotion.Angry || curEm == NPCEmotion.Happy) ? 4.4f : (curEm == NPCEmotion.Sad ? 2.1f : 3.2f);
+                    float emMult = curEm == NPCEmotion.Angry ? 1.45f
+                                 : curEm == NPCEmotion.Surprised ? 1.35f
+                                 : curEm == NPCEmotion.Happy ? 1.25f
+                                 : curEm == NPCEmotion.Sad ? 0.55f
+                                 : curEm == NPCEmotion.Nervous ? 0.75f : 1.0f;
+
+                    float g1 = Mathf.Sin(Time.time * gSpeed + _personaSeed) * (8f + speechAmp * 18f) * emMult;
+                    float g2 = Mathf.Cos(Time.time * (gSpeed * 0.78f) + _personaSeed * 1.7f) * (7f + speechAmp * 16f) * emMult;
+
+                    float baseLift = curEm == NPCEmotion.Surprised ? -26f : (curEm == NPCEmotion.Angry ? -20f : (curEm == NPCEmotion.Nervous ? -18f : -14f));
+                    float spread = curEm == NPCEmotion.Nervous ? 2.5f : (curEm == NPCEmotion.WarmSmile || curEm == NPCEmotion.Happy ? -7.5f : -4.5f);
+                    leftArmTarget = Quaternion.Euler(baseLift - g1, 0f, spread - speechAmp * 5f * emMult);
+                    rightArmTarget = Quaternion.Euler(baseLift - g2, 0f, -spread + speechAmp * 5f * emMult);
                 }
                 else
                 {
@@ -806,21 +835,23 @@ namespace TomorrowsCrime.NPC
                     }
                 }
 
-                // Drive exact target viseme blend weights (0..100) modulated by real audio RMS!
-                float ampGain = ttsSpeaking ? Mathf.Clamp(0.45f + voiceAmp * 1.45f, 0.20f, 1.15f) : 0.85f;
+                // Drive co-articulated target viseme blend weights (0..100) modulated by real audio RMS!
+                float ampGain = ttsSpeaking ? Mathf.Clamp(0.45f + voiceAmp * 1.48f, 0.20f, 1.15f) : 0.88f;
                 if (_visemeIndex < _visemeQueue.Count)
                 {
                     var step = _visemeQueue[_visemeIndex];
-                    // Smooth bell-envelope across each phoneme duration so mouth opens & closes crisply
                     float u = step.Duration > 0.001f ? Mathf.Clamp01(_visemeElapsed / step.Duration) : 0.5f;
                     float env = Mathf.Sin(u * Mathf.PI);
-                    float w = step.Strength * (0.45f + 0.55f * env) * ampGain * 100f;
-                    switch (step.Kind)
+                    float w = step.Strength * (0.38f + 0.62f * env) * ampGain * 100f;
+                    AccumulateVisemeTarget(step.Kind, w, ref tOpenAA, ref tWideEE, ref tRoundOO, ref tClosedMBP);
+
+                    // Subtle co-articulation blend with the upcoming phoneme for lifelike fluid speech transitions
+                    if (u > 0.55f && _visemeIndex + 1 < _visemeQueue.Count)
                     {
-                        case VisemeKind.OpenAA: tOpenAA = Mathf.Clamp(w, 0f, 95f); break;
-                        case VisemeKind.WideEE: tWideEE = Mathf.Clamp(w, 0f, 88f); break;
-                        case VisemeKind.RoundOO: tRoundOO = Mathf.Clamp(w, 0f, 90f); break;
-                        case VisemeKind.ClosedMBP: tClosedMBP = Mathf.Clamp(w, 0f, 92f); break;
+                        var nextStep = _visemeQueue[_visemeIndex + 1];
+                        float nextBlend = ((u - 0.55f) / 0.45f) * 0.42f;
+                        float nw = nextStep.Strength * nextBlend * ampGain * 100f;
+                        AccumulateVisemeTarget(nextStep.Kind, nw, ref tOpenAA, ref tWideEE, ref tRoundOO, ref tClosedMBP);
                     }
                 }
                 else
@@ -926,10 +957,21 @@ namespace TomorrowsCrime.NPC
 
             if (_mustache != null)
             {
-                float jawBounce = isSpeaking
-                    ? (-0.0026f * (_wOpenAA / 100f) + 0.0012f * (_wSmile / 100f))
-                    : (0.0012f * (_wSmile / 100f) - 0.0008f * (_wSad / 100f));
-                _mustache.localPosition = Vector3.Lerp(_mustache.localPosition, _baseMustachePos + new Vector3(0f, jawBounce, 0f), ExpDamp(18f));
+                float jawBounce = (_wOpenAA / 100f) * 0.0016f - (_wRoundOO / 100f) * 0.0009f
+                                + (_wSmile / 100f) * 0.0020f - (_wSad / 100f) * 0.0012f;
+                float forwardPull = -(_wRoundOO / 100f) * 0.0028f + (_wSmile / 100f) * 0.0014f;
+                _mustache.localPosition = Vector3.Lerp(_mustache.localPosition, _baseMustachePos + new Vector3(0f, jawBounce, -forwardPull), ExpDamp(20f));
+            }
+        }
+
+        private static void AccumulateVisemeTarget(VisemeKind kind, float weight, ref float tAA, ref float tEE, ref float tOO, ref float tMBP)
+        {
+            switch (kind)
+            {
+                case VisemeKind.OpenAA:    tAA  = Mathf.Clamp(tAA + weight, 0f, 95f); break;
+                case VisemeKind.WideEE:    tEE  = Mathf.Clamp(tEE + weight, 0f, 88f); break;
+                case VisemeKind.RoundOO:   tOO  = Mathf.Clamp(tOO + weight, 0f, 90f); break;
+                case VisemeKind.ClosedMBP: tMBP = Mathf.Clamp(tMBP + weight, 0f, 92f); break;
             }
         }
 

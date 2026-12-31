@@ -2455,10 +2455,13 @@ namespace TomorrowsCrime.Procedural.Hotel
                 var visual = Object.Instantiate(doorLeafPrefab, doorLeaf.transform, false);
                 visual.name = "Door_Leaf_BlenderArtDeco";
                 visual.transform.localPosition = Vector3.zero;
-                // Prop_ArtDeco_DoorLeaf.fbx imports with Door_BrassHardware at +X (+0.38, opposite the -X hinge of single & left double leaves).
-                // Rotating 180 deg around Y for right-side double leaves places the symmetric double-sided lever handle at -X (center meeting edge, opposite the +X hinge)
-                // while keeping positive determinant (+1, +1, +1) scale and clean outward normals on every door!
-                visual.transform.localRotation = isRightSide ? Quaternion.Euler(0f, 180f, 0f) : Quaternion.identity;
+                // Prop_ArtDeco_DoorLeaf.fbx was authored in Blender with Door_BrassHardware at +X (+0.38), so Unity's
+                // left-handed FBX importer (bakeAxisConversion: 0) imports the handle at local -X (-0.38).
+                // - isRightSide == false (single doors & left double leaves, hinge at -X, latch edge at +X):
+                //   rotate 180 deg around Y so the handle sits at +0.38 (latch edge, opposite the -X hinge).
+                // - isRightSide == true (right double leaves, hinge at +X, center meeting edge at -X):
+                //   keep identity rotation so the handle sits at -0.38 (meeting edge, opposite the +X hinge).
+                visual.transform.localRotation = isRightSide ? Quaternion.identity : Quaternion.Euler(0f, 180f, 0f);
                 visual.transform.localScale = Vector3.one;
 
                 var subRenderers = visual.GetComponentsInChildren<MeshRenderer>(true);
@@ -2994,12 +2997,12 @@ namespace TomorrowsCrime.Procedural.Hotel
                     else if (layoutType == 2)
                     {
                         BuildLuxuryFourPosterBed(suiteRoot.transform, bedCenter, yFloor, mahoganyMat, duvetMat, whiteMat, brassMat, $"{room.RoomId}_Bed", southWallRot);
-                        BuildDressingVanityUnit(suiteRoot.transform, new Vector3(center.x - 2.6f, yFloor, center.z + 0.6f), walnutMat, brassMat, marbleIvoryMat, velvetEmeraldMat, $"{room.RoomId}_Vanity");
+                        BuildDressingVanityUnit(suiteRoot.transform, new Vector3(center.x - size.x * 0.5f + 0.42f, yFloor, center.z + 0.55f), walnutMat, brassMat, marbleIvoryMat, velvetEmeraldMat, $"{room.RoomId}_Vanity", Quaternion.Euler(0f, -90f, 0f));
                     }
                     else if (layoutType == 3)
                     {
                         BuildLuxuryFourPosterBed(suiteRoot.transform, bedCenter, yFloor, mahoganyMat, duvetMat, whiteMat, brassMat, $"{room.RoomId}_Bed", southWallRot);
-                        BuildExecutivePartnerDeskUnit(suiteRoot.transform, new Vector3(center.x - 2.6f, yFloor, center.z + 0.6f), walnutMat, greenFeltMat, brassMat, $"{room.RoomId}_Desk");
+                        BuildExecutivePartnerDeskUnit(suiteRoot.transform, new Vector3(center.x - size.x * 0.5f + 0.72f, yFloor, center.z + 0.55f), walnutMat, greenFeltMat, brassMat, $"{room.RoomId}_Desk", Quaternion.Euler(0f, -90f, 0f));
                     }
                     else
                     {
@@ -3035,12 +3038,12 @@ namespace TomorrowsCrime.Procedural.Hotel
                     else if (layoutType == 2)
                     {
                         BuildLuxuryFourPosterBed(suiteRoot.transform, bedCenter, yFloor, mahoganyMat, duvetMat, whiteMat, brassMat, $"{room.RoomId}_Bed");
-                        BuildDressingVanityUnit(suiteRoot.transform, new Vector3(center.x - 1.6f, yFloor, center.z - 2.3f), walnutMat, brassMat, marbleIvoryMat, velvetEmeraldMat, $"{room.RoomId}_Vanity");
+                        BuildDressingVanityUnit(suiteRoot.transform, new Vector3(center.x - size.x * 0.5f + 0.42f, yFloor, center.z - 1.55f), walnutMat, brassMat, marbleIvoryMat, velvetEmeraldMat, $"{room.RoomId}_Vanity", Quaternion.Euler(0f, -90f, 0f));
                     }
                     else if (layoutType == 3)
                     {
                         BuildLuxuryFourPosterBed(suiteRoot.transform, bedCenter, yFloor, mahoganyMat, duvetMat, whiteMat, brassMat, $"{room.RoomId}_Bed");
-                        BuildExecutivePartnerDeskUnit(suiteRoot.transform, new Vector3(center.x - 1.6f, yFloor, center.z - 2.3f), walnutMat, greenFeltMat, brassMat, $"{room.RoomId}_Desk");
+                        BuildExecutivePartnerDeskUnit(suiteRoot.transform, new Vector3(center.x - size.x * 0.5f + 0.72f, yFloor, center.z - 1.55f), walnutMat, greenFeltMat, brassMat, $"{room.RoomId}_Desk", Quaternion.Euler(0f, -90f, 0f));
                     }
                     else
                     {
@@ -3872,11 +3875,12 @@ namespace TomorrowsCrime.Procedural.Hotel
             if (lRend != null) lRend.sharedMaterial = brassMat;
         }
 
-        private static void BuildDressingVanityUnit(Transform parent, Vector3 position, Material woodMat, Material brassMat, Material mirrorMat, Material velvetMat, string name)
+        private static void BuildDressingVanityUnit(Transform parent, Vector3 position, Material woodMat, Material brassMat, Material mirrorMat, Material velvetMat, string name, Quaternion? rotation = null)
         {
             var vanityRoot = new GameObject(name);
             vanityRoot.transform.SetParent(parent);
             vanityRoot.transform.position = position;
+            if (rotation.HasValue) vanityRoot.transform.rotation = rotation.Value;
 
             var col = vanityRoot.AddComponent<BoxCollider>();
             col.center = new Vector3(0f, 0.85f, 0f);
@@ -3931,11 +3935,12 @@ namespace TomorrowsCrime.Procedural.Hotel
             if (sRend != null) sRend.sharedMaterial = velvetMat;
         }
 
-        private static void BuildExecutivePartnerDeskUnit(Transform parent, Vector3 position, Material woodMat, Material blotterMat, Material brassMat, string name)
+        private static void BuildExecutivePartnerDeskUnit(Transform parent, Vector3 position, Material woodMat, Material blotterMat, Material brassMat, string name, Quaternion? rotation = null)
         {
             var deskRoot = new GameObject(name);
             deskRoot.transform.SetParent(parent);
             deskRoot.transform.position = position;
+            if (rotation.HasValue) deskRoot.transform.rotation = rotation.Value;
 
             var col = deskRoot.AddComponent<BoxCollider>();
             col.center = new Vector3(0f, 0.55f, 0f);

@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using TomorrowsCrime.Core;
+using TomorrowsCrime.Settings;
 using TomorrowsCrime.Simulation;
 using TomorrowsCrime.UI.Core;
 using TomorrowsCrime.World;
@@ -47,7 +48,7 @@ namespace TomorrowsCrime.Investigation
             get
             {
                 string name = evidenceDefinition != null ? evidenceDefinition.DisplayName : "Object";
-                return $"{customPrompt} {name} [E]";
+                return $"{customPrompt} {name} {InputBindings.GetBracketTag(ControlAction.Interact)}";
             }
         }
 

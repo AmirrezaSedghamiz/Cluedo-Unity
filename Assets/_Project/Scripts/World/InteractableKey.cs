@@ -1,6 +1,7 @@
 using UnityEngine;
 using TomorrowsCrime.Core;
 using TomorrowsCrime.Investigation;
+using TomorrowsCrime.Settings;
 using TomorrowsCrime.Simulation;
 
 namespace TomorrowsCrime.World
@@ -46,8 +47,8 @@ namespace TomorrowsCrime.World
         }
 
         public string InteractionPrompt => _isHeld
-            ? $"Press E to place {keyDisplayName}"
-            : $"Press E to pick up {keyDisplayName}";
+            ? $"Press {InputBindings.GetKeyLabel(ControlAction.Interact)} to place {keyDisplayName}"
+            : $"Press {InputBindings.GetKeyLabel(ControlAction.Interact)} to pick up {keyDisplayName}";
 
         public bool CanInteract => true;
 
@@ -124,7 +125,7 @@ namespace TomorrowsCrime.World
             TomorrowsCrime.Audio.AudioManager.Instance?.PlayPaperRustle();
             TomorrowsCrime.UI.Core.UIManager.Instance?.ShowToast(
                 "KEYCARD IN CASE BAG",
-                $"{keyDisplayName} added to your bag. Press [E] on its locked door to unlock.",
+                $"{keyDisplayName} added to your bag. Press {InputBindings.GetBracketTag(ControlAction.Interact)} on its locked door to unlock.",
                 TomorrowsCrime.UI.Styling.UITheme.BrassHighlight
             );
 

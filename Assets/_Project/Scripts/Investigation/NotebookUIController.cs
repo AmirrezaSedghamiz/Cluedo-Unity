@@ -171,6 +171,13 @@ namespace TomorrowsCrime.Investigation
                 wordWrap = true
             };
 
+            TomorrowsCrime.UI.Styling.UITheme.EnsureFont(_headerStyle, isDisplay: true);
+            TomorrowsCrime.UI.Styling.UITheme.EnsureFont(_tabButtonStyle);
+            TomorrowsCrime.UI.Styling.UITheme.EnsureFont(_activeTabButtonStyle);
+            TomorrowsCrime.UI.Styling.UITheme.EnsureFont(_titleStyle);
+            TomorrowsCrime.UI.Styling.UITheme.EnsureFont(_subHeaderStyle);
+            TomorrowsCrime.UI.Styling.UITheme.EnsureFont(_bodyStyle);
+
             _stylesInitialized = true;
         }
 
@@ -217,7 +224,7 @@ namespace TomorrowsCrime.Investigation
             GUILayout.Label("DETECTIVE NOTEBOOK — MERIDIAN HOUSE", _headerStyle);
             GUILayout.FlexibleSpace();
 
-            if (GUILayout.Button("✕ CLOSE [Tab / Esc]", GUILayout.Width(140), GUILayout.Height(26)))
+            if (GUILayout.Button("X CLOSE [Tab / Esc]", GUILayout.Width(140), GUILayout.Height(26)))
             {
                 SetOpen(false);
             }

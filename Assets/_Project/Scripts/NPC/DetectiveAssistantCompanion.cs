@@ -4,6 +4,7 @@ using TomorrowsCrime.Audio;
 using TomorrowsCrime.Investigation;
 using TomorrowsCrime.Player;
 using TomorrowsCrime.Procedural.NPCs;
+using TomorrowsCrime.Settings;
 using TomorrowsCrime.UI.Core;
 using TomorrowsCrime.UI.Styling;
 using TomorrowsCrime.World;
@@ -101,7 +102,7 @@ namespace TomorrowsCrime.NPC
             if (_playerController != null && _playerController.IsInputBlocked) return;
             if (UIManager.Instance != null && UIManager.Instance.IsModalOpen) return;
 
-            if (Input.GetKeyDown(KeyCode.H))
+            if (InputBindings.GetKeyDown(ControlAction.AskArthur))
             {
                 TriggerFieldConsultation();
             }

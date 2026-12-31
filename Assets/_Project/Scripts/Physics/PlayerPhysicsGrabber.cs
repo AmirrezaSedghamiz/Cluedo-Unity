@@ -1,6 +1,7 @@
 using UnityEngine;
 using TomorrowsCrime.Core;
 using TomorrowsCrime.Player;
+using TomorrowsCrime.Settings;
 
 namespace TomorrowsCrime.PhysicsEngine
 {
@@ -57,7 +58,7 @@ namespace TomorrowsCrime.PhysicsEngine
             else
             {
                 UpdateHoveredProp();
-                if (Input.GetKeyDown(KeyCode.G))
+                if (InputBindings.GetKeyDown(ControlAction.GrabProp))
                 {
                     if (_hoveredProp != null) GrabProp(_hoveredProp);
                     else TryGrabInFront();
@@ -166,7 +167,7 @@ namespace TomorrowsCrime.PhysicsEngine
                 ThrowHeldProp();
             }
             // Right click or E drops gently
-            else if (Input.GetMouseButtonDown(1) || Input.GetKeyDown(KeyCode.Q))
+            else if (Input.GetMouseButtonDown(1) || InputBindings.GetKeyDown(ControlAction.DropProp))
             {
                 ReleaseHeldProp();
             }

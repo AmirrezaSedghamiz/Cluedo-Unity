@@ -222,7 +222,10 @@ namespace TomorrowsCrime.Audio
             string s = NormalizeText(text);
             s = s.Replace("[TAB]", "تَب").Replace("[Tab]", "تَب").Replace("Tab", "تَب");
             s = s.Replace("[ESC]", "اِسکیپ").Replace("[Esc]", "اِسکیپ");
+            s = s.Replace("[SPACE]", "اسپِیس").Replace("[Space]", "اسپِیس");
+            s = s.Replace("[RMB]", "کلیک راست").Replace("[LMB]", "کلیک چپ").Replace("[MMB]", "کلیک وسط");
             s = s.Replace("[H]", "اِچ").Replace("[F]", "اِف").Replace("[K]", "کِی").Replace("[E]", "ای");
+            s = Regex.Replace(s, @"\[([A-Za-z])\]", m => "کلید " + m.Groups[1].Value.ToUpperInvariant());
             s = Regex.Replace(s, @"(?<![A-Za-z])H(?![A-Za-z])", "اِچ");
             s = Regex.Replace(s, @"(?<![A-Za-z])F(?![A-Za-z])", "اِف");
             s = Regex.Replace(s, @"(?<![A-Za-z])K(?![A-Za-z])", "کِی");

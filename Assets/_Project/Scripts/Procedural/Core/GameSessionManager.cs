@@ -200,9 +200,12 @@ namespace TomorrowsCrime.Procedural.Core
                     staticLobby.SetActive(false);
                 }
 
+                // Clear stale door/key baselines from any previous case so locked doors never leak across cases
+                World.WorldStateManager.Instance?.Registry.Clear();
+
                 var mats = ResolveMaterials();
                 _spawnedWorldRoot = GenerationPipeline.BuildPlayableWorld(_currentInvestigation, null, mats);
-                resolvedDoorId = FindMatchingDoorId(_spawnedWorldRoot, _currentInvestigation.GroundTruth.RequiredAccessKeyId);
+                resolvedDoorId = FindMatchingDoorId(_spawnedWorldRoot, _currentInvestigation.GroundTruth);
 
                 // Position player at the active crime scene beside the victim's body in a doorway-safe, collision-free spot
                 Vector3 bodyPos = _currentInvestigation.GroundTruth.CrimeSceneBodyPosition;
@@ -235,6 +238,10 @@ namespace TomorrowsCrime.Procedural.Core
 
             // 6. Reset simulation clock to 00:00 (20-minute investigation window)
             SimulationManager.Instance?.ResetSimulation();
+            if (SimulationManager.Instance != null && (triggerIntroCinematics || playFanfare))
+            {
+                SimulationManager.Instance.IsPaused = false;
+            }
 
             if (playFanfare)
             {
@@ -292,15 +299,35 @@ namespace TomorrowsCrime.Procedural.Core
             }
         }
 
-        private static string FindMatchingDoorId(GameObject worldRoot, string requiredAccessKeyId)
+        private static string FindMatchingDoorId(GameObject worldRoot, MysteryGroundTruth truth)
         {
-            if (worldRoot == null || string.IsNullOrEmpty(requiredAccessKeyId)) return null;
+            if (worldRoot == null || truth == null) return null;
+            string requiredAccessKeyId = truth.RequiredAccessKeyId ?? string.Empty;
             string expectedKeyId = requiredAccessKeyId.Replace("obj_", "");
+            string roomToken = (truth.CrimeSceneRoomId ?? string.Empty) switch
+            {
+                "room_guest_101" => "room101",
+                "room_guest_102" => "room102",
+                "room_guest_103" => "room103",
+                "room_staff_office" => "office",
+                "room_utility" => "utility",
+                _ => string.Empty
+            };
             var doors = worldRoot.GetComponentsInChildren<TomorrowsCrime.World.InteractableDoor>(true);
             foreach (var door in doors)
             {
                 if (door == null) continue;
-                if (door.RequiredKeyId == expectedKeyId || door.RequiredKeyId == requiredAccessKeyId)
+                if (!string.IsNullOrEmpty(expectedKeyId) &&
+                    (door.RequiredKeyId == expectedKeyId || door.RequiredKeyId == requiredAccessKeyId))
+                {
+                    return door.DoorId;
+                }
+            }
+            foreach (var door in doors)
+            {
+                if (door == null) continue;
+                if (!string.IsNullOrEmpty(roomToken) && !string.IsNullOrEmpty(door.DoorId) &&
+                    door.DoorId.IndexOf(roomToken, System.StringComparison.OrdinalIgnoreCase) >= 0)
                 {
                     return door.DoorId;
                 }
@@ -357,8 +384,12 @@ namespace TomorrowsCrime.Procedural.Core
 
         public void OnLoopReset()
         {
-            // Reset world props and dynamic states
-            Debug.Log($"[GameSessionManager] Resetting case states for Loop turnover.");
+            // Keep active crime scene entrance door unlocked & open across 20-minute round restarts
+            if (_spawnedWorldRoot != null && _currentInvestigation != null && _currentInvestigation.GroundTruth != null)
+            {
+                CrimeSceneBuilder.UnlockCrimeSceneDoor(_spawnedWorldRoot.transform, _currentInvestigation.GroundTruth, _currentInvestigation.Rooms);
+            }
+            Debug.Log($"[GameSessionManager] Resetting case states for Loop turnover (crime scene door preserved open).");
         }
     }
 }

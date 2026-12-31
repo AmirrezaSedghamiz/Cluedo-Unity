@@ -120,6 +120,13 @@ namespace TomorrowsCrime.Debugging
                 normal = { textColor = Color.white }
             };
 
+            TomorrowsCrime.UI.Styling.UITheme.EnsureFont(_headerStyle);
+            TomorrowsCrime.UI.Styling.UITheme.EnsureFont(_timeStyle);
+            TomorrowsCrime.UI.Styling.UITheme.EnsureFont(_labelStyle);
+            TomorrowsCrime.UI.Styling.UITheme.EnsureFont(_successStyle);
+            TomorrowsCrime.UI.Styling.UITheme.EnsureFont(_failStyle);
+            TomorrowsCrime.UI.Styling.UITheme.EnsureFont(_skipStyle);
+            TomorrowsCrime.UI.Styling.UITheme.EnsureFont(_promptStyle);
             _stylesInitialized = true;
         }
 
@@ -160,12 +167,12 @@ namespace TomorrowsCrime.Debugging
                 GUILayout.Space(4);
 
                 GUILayout.BeginHorizontal();
-                if (GUILayout.Button(clock.IsPaused ? "▶ RESUME" : "❚❚ PAUSE", GUILayout.Height(24)))
+                if (GUILayout.Button(clock.IsPaused ? "RESUME" : "PAUSE", GUILayout.Height(24)))
                 {
                     clock.TogglePause();
                 }
 
-                if (GUILayout.Button("↺ RESET TIMER", GUILayout.Height(24)))
+                if (GUILayout.Button("RESET TIMER", GUILayout.Height(24)))
                 {
                     mgr.ResetSimulation();
                 }

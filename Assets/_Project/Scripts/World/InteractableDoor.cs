@@ -1,6 +1,7 @@
 using UnityEngine;
 using TomorrowsCrime.Core;
 using TomorrowsCrime.NPC;
+using TomorrowsCrime.Settings;
 using TomorrowsCrime.Simulation;
 
 namespace TomorrowsCrime.World
@@ -25,6 +26,7 @@ namespace TomorrowsCrime.World
         [SerializeField] private DoorLockState lockState = DoorLockState.Locked;
         [SerializeField] private DoorOpenState openState = DoorOpenState.Closed;
         [SerializeField] private float openAngle = 90f;
+        [SerializeField] private bool isCrimeSceneDoor;
 
         private Quaternion _closedRotation;
         private Quaternion _openRotation;
@@ -90,22 +92,28 @@ namespace TomorrowsCrime.World
             set => openAngle = value;
         }
         public bool IsClosed => openState == DoorOpenState.Closed;
+        public bool IsCrimeSceneDoor
+        {
+            get => isCrimeSceneDoor;
+            set => isCrimeSceneDoor = value;
+        }
         public WorldStateRegistry WorldStateRegistryOverride { get; set; }
 
         public string InteractionPrompt
         {
             get
             {
+                string eTag = InputBindings.GetBracketTag(ControlAction.Interact);
                 if (lockState == DoorLockState.Locked)
                 {
                     bool hasKey = PlayerHasRequiredKey();
                     return hasKey
-                        ? $"Unlock {doorDisplayName} [E] (Using Keycard)"
-                        : $"Try Handle: {doorDisplayName} (Locked) [E]";
+                        ? $"Unlock {doorDisplayName} {eTag} (Using Keycard)"
+                        : $"Try Handle: {doorDisplayName} (Locked) {eTag}";
                 }
                 return openState == DoorOpenState.Open
-                    ? $"Close {doorDisplayName} [E]"
-                    : $"Open {doorDisplayName} [E]";
+                    ? $"Close {doorDisplayName} {eTag}"
+                    : $"Open {doorDisplayName} {eTag}";
             }
         }
 
@@ -210,13 +218,45 @@ namespace TomorrowsCrime.World
         {
             if (WorldStateManager.Instance != null && !WorldStateManager.Instance.Registry.HasEntry(doorId))
             {
-                var initialLock = string.IsNullOrEmpty(requiredKeyId) ? DoorLockState.Unlocked : lockState;
+                var initialLock = (string.IsNullOrEmpty(requiredKeyId) || isCrimeSceneDoor)
+                    ? DoorLockState.Unlocked
+                    : lockState;
                 WorldStateManager.Instance.Registry.RegisterEntry(doorId, initialLock);
             }
 
             if (SimulationManager.Instance != null)
             {
                 SimulationManager.Instance.RegisterResetReceiver(this);
+            }
+        }
+
+        /// <summary>
+        /// Marks this door as the active crime-scene entrance and forces it unlocked and open,
+        /// synchronizing hinge animation state, NavMesh obstacle, and WorldStateRegistry.
+        /// Remains unlocked and open across 20-minute round restarts so the player is never trapped inside.
+        /// </summary>
+        public void ForceUnlockAndOpenAsCrimeScene()
+        {
+            isCrimeSceneDoor = true;
+            lockState = DoorLockState.Unlocked;
+            openState = DoorOpenState.Open;
+            _swingSign = 1f;
+            _swingVelocity = 0f;
+            _rattleTimer = 0f;
+            _pendingLatchSound = false;
+            _currentSwingAngle = openAngle;
+            _targetSwingAngle = openAngle;
+            ApplyHingeAngle(openAngle);
+
+            EnsureNavObstacle();
+            if (_navObstacle != null)
+            {
+                _navObstacle.enabled = false;
+            }
+
+            if (WorldStateManager.Instance != null && WorldStateManager.Instance.Registry.HasEntry(doorId))
+            {
+                WorldStateManager.Instance.Registry.SetState(doorId, DoorLockState.Unlocked);
             }
         }
 
@@ -236,7 +276,8 @@ namespace TomorrowsCrime.World
                     _rattleTimer = 0.32f;
                     Debug.Log($"[InteractableDoor] {doorDisplayName} is locked. Keycard '{requiredKeyId}' required.");
                     TomorrowsCrime.Audio.AudioManager.Instance?.PlayLockedDoorRattle();
-                    TomorrowsCrime.UI.Core.UIManager.Instance?.ShowToast("DOOR LOCKED", $"{doorDisplayName} is bolted shut. Find its keycard or press [K] to knock.", TomorrowsCrime.UI.Styling.UITheme.StatusAmber);
+                    string kTag = InputBindings.GetBracketTag(ControlAction.KnockDoor);
+                    TomorrowsCrime.UI.Core.UIManager.Instance?.ShowToast("DOOR LOCKED", $"{doorDisplayName} is bolted shut. Find its keycard or press {kTag} to knock.", TomorrowsCrime.UI.Styling.UITheme.StatusAmber);
                     return;
                 }
             }
@@ -379,6 +420,13 @@ namespace TomorrowsCrime.World
 
         public void OnLoopReset()
         {
+            if (isCrimeSceneDoor)
+            {
+                ForceUnlockAndOpenAsCrimeScene();
+                Debug.Log($"[InteractableDoor] {doorDisplayName} kept unlocked & open (active crime scene door).");
+                return;
+            }
+
             _swingSign = 1f;
             _swingVelocity = 0f;
             _rattleTimer = 0f;

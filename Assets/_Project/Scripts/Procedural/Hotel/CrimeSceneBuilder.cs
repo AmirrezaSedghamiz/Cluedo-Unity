@@ -92,7 +92,7 @@ namespace TomorrowsCrime.Procedural.Hotel
             traceGo.transform.SetParent(sceneRoot.transform, false);
             traceGo.transform.localPosition = new Vector3(0.68f, 0.012f, 0.35f);
             traceGo.transform.localRotation = Quaternion.Euler(90f, 18f, 0f);
-            traceGo.transform.localScale = new Vector3(0.95f, 0.85f, 1f);
+            traceGo.transform.localScale = new Vector3(0.88f, 0.74f, 1f);
             var traceRend = traceGo.GetComponent<Renderer>();
             Material splatterMat = CreateOrganicSplatterMaterial(isPoison);
             if (traceRend != null)
@@ -100,10 +100,10 @@ namespace TomorrowsCrime.Procedural.Hotel
                 traceRend.sharedMaterial = splatterMat;
                 traceRend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
-            // Layered secondary satellite splatter decals flush on floor (distinct Y offsets prevent Z-fighting)
-            Vector3[] satOffsets = { new Vector3(1.18f, 0.011f, 0.62f), new Vector3(0.32f, 0.013f, 0.72f) };
-            float[] satYaws = { 112f, -48f };
-            float[] satScales = { 0.44f, 0.34f };
+            // Subtle secondary satellite droplet decals close to the main pool (distinct Y offsets prevent Z-fighting)
+            Vector3[] satOffsets = { new Vector3(1.06f, 0.011f, 0.56f), new Vector3(0.42f, 0.013f, 0.68f) };
+            float[] satYaws = { 118f, -52f };
+            float[] satScales = { 0.28f, 0.20f };
             for (int s = 0; s < satOffsets.Length; s++)
             {
                 var sat = GameObject.CreatePrimitive(PrimitiveType.Quad);
@@ -268,8 +268,8 @@ namespace TomorrowsCrime.Procedural.Hotel
                     droplets[d] = new Vector3(Mathf.Cos(ang) * dist, Mathf.Sin(ang) * dist, 0.03f + (float)rng.NextDouble() * 0.08f);
                 }
 
-                Color baseCol = isPoison ? new Color(0.42f, 0.54f, 0.12f) : new Color(0.28f, 0.015f, 0.018f);
-                Color edgeCol = isPoison ? new Color(0.18f, 0.24f, 0.05f) : new Color(0.08f, 0.005f, 0.007f);
+                Color baseCol = isPoison ? new Color(0.24f, 0.020f, 0.028f) : new Color(0.26f, 0.014f, 0.018f);
+                Color edgeCol = isPoison ? new Color(0.09f, 0.008f, 0.012f) : new Color(0.08f, 0.004f, 0.006f);
 
                 for (int y = 0; y < size; y++)
                 {
@@ -364,37 +364,109 @@ namespace TomorrowsCrime.Procedural.Hotel
         }
 
         /// <summary>
-        /// Unlocks and opens the door leading into the active crime scene room so
-        /// the player and police officers can enter and exit freely from round start.
+        /// Unlocks and opens the entrance door(s) leading into the active crime scene room so
+        /// the player and police officers can enter and exit freely from round start and after any 20-minute reset.
+        /// Matches by RequiredKeyId AND by room connections / CrimeSceneRoomId fallback so rooms like
+        /// utility (Scenario 4) or Room 101 (Scenarios 3 & 6) are never accidentally left locked.
         /// </summary>
-        public static void UnlockCrimeSceneDoor(Transform worldRoot, MysteryGroundTruth truth)
+        public static void UnlockCrimeSceneDoor(Transform worldRoot, MysteryGroundTruth truth, List<RoomDefinition> rooms = null)
         {
-            if (worldRoot == null || truth == null || string.IsNullOrEmpty(truth.RequiredAccessKeyId)) return;
+            if (worldRoot == null || truth == null) return;
 
-            string expectedKeyId = truth.RequiredAccessKeyId.Replace("obj_", "");
+            string expectedKeyId = !string.IsNullOrEmpty(truth.RequiredAccessKeyId)
+                ? truth.RequiredAccessKeyId.Replace("obj_", "")
+                : string.Empty;
+            string roomId = truth.CrimeSceneRoomId ?? string.Empty;
+
+            // Collect all doorway connections attached to the crime scene room
+            var roomConnections = new List<DoorwayConnection>();
+            if (rooms != null && !string.IsNullOrEmpty(roomId))
+            {
+                foreach (var room in rooms)
+                {
+                    if (room == null || room.Connections == null) continue;
+                    foreach (var conn in room.Connections)
+                    {
+                        if (conn == null) continue;
+                        if (conn.FromRoomId == roomId || conn.ToRoomId == roomId)
+                        {
+                            roomConnections.Add(conn);
+                        }
+                    }
+                }
+            }
+
+            // Fallback token match when rooms list is omitted or connection IDs differ
+            string roomToken = roomId switch
+            {
+                "room_guest_101" => "room101",
+                "room_guest_102" => "room102",
+                "room_guest_103" => "room103",
+                "room_staff_office" => "office",
+                "room_utility" => "utility",
+                _ => string.Empty
+            };
+            string roomKeyFallback = roomId switch
+            {
+                "room_guest_101" => "key_room_101",
+                "room_guest_102" => "key_room_102",
+                "room_guest_103" => "key_room_103",
+                "room_staff_office" => "key_staff_office",
+                "room_utility" => "key_utility_room",
+                _ => string.Empty
+            };
+
             var doors = worldRoot.GetComponentsInChildren<InteractableDoor>(true);
             foreach (var door in doors)
             {
-                if (door.RequiredKeyId == expectedKeyId || door.RequiredKeyId == truth.RequiredAccessKeyId)
+                if (door == null) continue;
+
+                bool matched = false;
+
+                // 1. Direct key match
+                if (!string.IsNullOrEmpty(expectedKeyId) &&
+                    (door.RequiredKeyId == expectedKeyId || door.RequiredKeyId == truth.RequiredAccessKeyId))
                 {
-                    door.LockStateProp = DoorLockState.Unlocked;
-                    door.OpenStateProp = DoorOpenState.Open;
-                    if (door.DoorHingeTransform != null)
+                    matched = true;
+                }
+
+                // 2. Room fallback key / door ID token match
+                if (!matched && !string.IsNullOrEmpty(roomKeyFallback) && door.RequiredKeyId == roomKeyFallback)
+                {
+                    matched = true;
+                }
+                if (!matched && !string.IsNullOrEmpty(roomToken) && !string.IsNullOrEmpty(door.DoorId) &&
+                    door.DoorId.IndexOf(roomToken, System.StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    matched = true;
+                }
+
+                // 3. Exact Room doorway connection match (ID or same-floor world XZ proximity)
+                if (!matched && roomConnections.Count > 0)
+                {
+                    foreach (var conn in roomConnections)
                     {
-                        door.DoorHingeTransform.localRotation = Quaternion.Euler(0f, door.OpenAngle, 0f);
+                        if (door.DoorId == $"door_{conn.ConnectionId}" || door.DoorId == $"door_unlocked_{conn.ConnectionId}")
+                        {
+                            matched = true;
+                            break;
+                        }
+                        if (Mathf.Abs(door.transform.position.y - conn.WorldPosition.y) < 1.5f)
+                        {
+                            float dx = door.transform.position.x - conn.WorldPosition.x;
+                            float dz = door.transform.position.z - conn.WorldPosition.z;
+                            if (dx * dx + dz * dz < 0.75f * 0.75f)
+                            {
+                                matched = true;
+                                break;
+                            }
+                        }
                     }
-                    if (door.DoorHingeRightTransform != null)
-                    {
-                        door.DoorHingeRightTransform.localRotation = Quaternion.Euler(0f, -door.OpenAngle, 0f);
-                    }
-                    if (door.NavObstacle != null)
-                    {
-                        door.NavObstacle.enabled = false;
-                    }
-                    if (WorldStateManager.Instance != null && WorldStateManager.Instance.Registry.HasEntry(door.DoorId))
-                    {
-                        WorldStateManager.Instance.Registry.SetState(door.DoorId, DoorLockState.Unlocked);
-                    }
+                }
+
+                if (matched)
+                {
+                    door.ForceUnlockAndOpenAsCrimeScene();
                 }
             }
         }

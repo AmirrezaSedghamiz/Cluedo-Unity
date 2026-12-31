@@ -786,9 +786,9 @@ namespace TomorrowsCrime.World
                 ElevatorState.DoorsOpening => UI.Styling.UITheme.T("DOORS OPENING", "در حال بازشدن درها"),
                 ElevatorState.Aligning => UI.Styling.UITheme.T("LEVELING", "در حال تراز شدن"),
                 ElevatorState.Moving or ElevatorState.ApproachingFloor => targetFloor > currentFloor
-                    ? UI.Styling.UITheme.T("▲ ASCENDING", "▲ در حال بالا رفتن")
-                    : UI.Styling.UITheme.T("▼ DESCENDING", "▼ در حال پایین آمدن"),
-                _ => UI.Styling.UITheme.T("● ARRIVED", "● به مقصد رسید")
+                    ? UI.Styling.UITheme.T("» ASCENDING", "» در حال بالا رفتن")
+                    : UI.Styling.UITheme.T("« DESCENDING", "« در حال پایین آمدن"),
+                _ => UI.Styling.UITheme.T("• ARRIVED", "• به مقصد رسید")
             };
 
             _elevHeaderStyle ??= new GUIStyle(UI.Styling.UITheme.BodyMutedStyle) { fontSize = 10, alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };

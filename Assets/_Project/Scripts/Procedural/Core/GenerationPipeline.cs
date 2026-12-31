@@ -115,7 +115,7 @@ namespace TomorrowsCrime.Procedural.Core
             // 3b. Build Physical Crime Scene (Victim Body, Forensic Markers & Unlocked Door)
             var victimProfile = investigation.Roster != null ? investigation.Roster.Find(p => p.IsVictim) : null;
             CrimeSceneBuilder.BuildCrimeScene(worldRoot.transform, investigation.GroundTruth, victimProfile, mats);
-            CrimeSceneBuilder.UnlockCrimeSceneDoor(worldRoot.transform, investigation.GroundTruth);
+            CrimeSceneBuilder.UnlockCrimeSceneDoor(worldRoot.transform, investigation.GroundTruth, investigation.Rooms);
 
             // 4. Clear Case-Specific Knowledge and Prepopulate Baseline Crime Scene Facts
             var knowledge = InvestigationKnowledgeService.Instance;

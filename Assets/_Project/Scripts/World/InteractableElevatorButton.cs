@@ -1,5 +1,6 @@
 using UnityEngine;
 using TomorrowsCrime.Core;
+using TomorrowsCrime.Settings;
 
 namespace TomorrowsCrime.World
 {
@@ -168,16 +169,18 @@ namespace TomorrowsCrime.World
                         return $"Floor {targetFloor} • Elevator Here";
                     if (elevator.TargetFloor == targetFloor && elevator.IsMoving)
                         return $"Elevator En Route to Floor {targetFloor}...";
-                    return $"Call Elevator to Floor {targetFloor} [E]";
+                    string eTagCall = InputBindings.GetBracketTag(ControlAction.Interact);
+                    return $"Call Elevator to Floor {targetFloor} {eTagCall}";
                 }
 
                 if (elevator.CurrentFloor == targetFloor && !elevator.IsMoving && elevator.State != ElevatorState.DoorsClosing)
                     return $"Floor {targetFloor}: {floorDisplayName} (Current)";
                 if (elevator.IsMoving && elevator.TargetFloor == targetFloor)
                     return $"Heading to Floor {targetFloor}: {floorDisplayName}";
+                string eTagCab = InputBindings.GetBracketTag(ControlAction.Interact);
                 return elevator.IsMoving
-                    ? $"Queue Floor {targetFloor}: {floorDisplayName} [E]"
-                    : $"Go to Floor {targetFloor}: {floorDisplayName} [E]";
+                    ? $"Queue Floor {targetFloor}: {floorDisplayName} {eTagCab}"
+                    : $"Go to Floor {targetFloor}: {floorDisplayName} {eTagCab}";
             }
         }
 
