@@ -37,8 +37,8 @@ namespace TomorrowsCrime.Procedural.Debugging
 
         private void Start()
         {
-            // Initialize default baseline investigation if none set
-            if (_currentInvestigation == null)
+            // Initialize default baseline investigation only when GameSessionManager is absent
+            if (_currentInvestigation == null && TomorrowsCrime.Procedural.Core.GameSessionManager.Instance == null)
             {
                 var seed = InvestigationSeed.FromCode(_seedInputField);
                 _currentInvestigation = GenerationPipeline.GenerateInvestigation(seed);
@@ -150,7 +150,7 @@ namespace TomorrowsCrime.Procedural.Debugging
             var gt = _currentInvestigation.GroundTruth;
             if (gt == null) return;
 
-            GUILayout.Label($"CASE: {gt.CaseTitle.ToUpper()}", UITheme.SubHeaderStyle);
+            GUILayout.Label($"CASE: {(gt.CaseTitle ?? "UNTITLED").ToUpper()}", UITheme.SubHeaderStyle);
             GUILayout.Label($"Victim: <color=#F5D973>{gt.VictimName}</color> (ID: {gt.VictimId})", UITheme.BodyStyle);
             GUILayout.Label($"Culprit: <color=#E65100>{gt.CulpritName}</color> (ID: {gt.CulpritId})", UITheme.BodyStyle);
             GUILayout.Label($"Motive: {gt.Motive}", UITheme.BodyStyle);
@@ -187,7 +187,7 @@ namespace TomorrowsCrime.Procedural.Debugging
                 GUILayout.Label($"• <b>{npc.DisplayName}</b> ({npc.Role}, Age {npc.Age}){tag}", UITheme.BodyStyle);
                 GUILayout.Label($"  Base: {npc.AssignedRoomId} | Pos: {npc.BaselinePosition} | Caution: {npc.Personality.Caution:F2}, Honesty: {npc.Personality.Honesty:F2}", UITheme.BodyMutedStyle);
 
-                if (_currentInvestigation.Routines.TryGetValue(npc.NpcId, out var plan))
+                if (_currentInvestigation.Routines != null && _currentInvestigation.Routines.TryGetValue(npc.NpcId, out var plan))
                 {
                     GUILayout.Label($"  Routine Activities: {plan.Activities.Count} scheduled blocks across 300s.", UITheme.BodyMutedStyle);
                 }
@@ -200,12 +200,19 @@ namespace TomorrowsCrime.Procedural.Debugging
             var rooms = _currentInvestigation.Rooms;
             if (rooms == null) return;
 
-            GUILayout.Label($"HOTEL ARCHITECTURE ({rooms.Count} ROOMS ACROSS 2 FLOORS):", UITheme.SubHeaderStyle);
+            GUILayout.Label($"HOTEL ARCHITECTURE ({rooms.Count} ROOMS ACROSS 4 FLOORS):", UITheme.SubHeaderStyle);
             GUILayout.Space(4f);
 
             foreach (var r in rooms)
             {
-                string floorStr = r.FloorIndex == 0 ? "Ground Floor" : "Second Floor";
+                string floorStr = r.FloorIndex switch
+                {
+                    0 => "Ground Floor",
+                    1 => "First Floor",
+                    2 => "Second Floor",
+                    3 => "Third Floor (Penthouse)",
+                    _ => $"Floor {r.FloorIndex}"
+                };
                 GUILayout.Label($"• <b>{r.DisplayName}</b> (ID: {r.RoomId}) — {floorStr}", UITheme.BodyStyle);
                 GUILayout.Label($"  Bounds: {r.Bounds.size.x}m x {r.Bounds.size.z}m | Doors: {r.Connections.Count} | Anchors: {r.Anchors.Count}", UITheme.BodyMutedStyle);
             }

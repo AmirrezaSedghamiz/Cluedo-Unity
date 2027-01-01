@@ -1715,10 +1715,10 @@ namespace TomorrowsCrime.Procedural.Hotel
             {
                 float y = f * 5.0f;
 
-                // 4A. Landing Call Station (facing WEST toward corridor, tucked cleanly flush against North pilaster edge)
+                // 4A. Landing Call Station (facing WEST toward corridor, strictly clear of Portal_Jamb_North X>=12.72)
                 var callStationGo = new GameObject($"Elevator_CallStation_Floor_{f}");
                 callStationGo.transform.SetParent(elevatorRoot.transform);
-                callStationGo.transform.position = new Vector3(12.68f, y + 1.24f, 1.04f);
+                callStationGo.transform.position = new Vector3(12.62f, y + 1.24f, 1.04f);
 
                 var callCol = callStationGo.AddComponent<BoxCollider>();
                 callCol.center = new Vector3(0.05f, 0f, 0f);
@@ -1863,6 +1863,9 @@ namespace TomorrowsCrime.Procedural.Hotel
 
         private static readonly Dictionary<string, Material> _solidMatCache = new Dictionary<string, Material>();
         private static readonly Dictionary<string, Material> _emissiveMatCache = new Dictionary<string, Material>();
+        private static readonly Dictionary<string, Material> _texturedMatCache = new Dictionary<string, Material>();
+        private static readonly Dictionary<string, Material> _paintingMatCache = new Dictionary<string, Material>();
+        private static Texture2D _cachedSoftFlameTex;
 
         private static Material CreateSolidPBRMaterial(string name, Color color, float metallic, float smoothness)
         {
@@ -1908,7 +1911,16 @@ namespace TomorrowsCrime.Procedural.Hotel
 
         private static Material CreateTexturedPBRMaterial(string name, string albedoRes, string normalRes, float smoothness, float metallic, float normalScale)
         {
-            var m = CreateSolidPBRMaterial(name, Color.white, metallic, smoothness);
+            string key = $"{name}|{albedoRes}|{normalRes}|{smoothness:F2}|{metallic:F2}|{normalScale:F2}";
+            if (_texturedMatCache.TryGetValue(key, out var cached) && cached != null)
+            {
+                return cached;
+            }
+            Shader sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var m = new Material(sh) { name = name };
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.white);
+            if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", metallic);
+            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", smoothness);
             var tex = Resources.Load<Texture2D>(albedoRes);
             if (tex != null)
             {
@@ -1925,6 +1937,7 @@ namespace TomorrowsCrime.Procedural.Hotel
                     if (m.HasProperty("_BumpScale")) m.SetFloat("_BumpScale", normalScale);
                 }
             }
+            _texturedMatCache[key] = m;
             return m;
         }
 
@@ -2046,10 +2059,7 @@ namespace TomorrowsCrime.Procedural.Hotel
             var pRend = pane.GetComponent<Renderer>();
             if (pRend != null)
             {
-                var glassMat = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
-                glassMat.color = new Color(0.72f, 0.84f, 0.96f, 1f);
-                glassMat.EnableKeyword("_EMISSION");
-                glassMat.SetColor("_EmissionColor", new Color(0.28f, 0.36f, 0.48f));
+                var glassMat = CreateEmissivePBRMaterial("M_MoonlitWindowGlass", new Color(0.72f, 0.84f, 0.96f, 1f), new Color(0.28f, 0.36f, 0.48f), 0.72f);
                 pRend.sharedMaterial = glassMat;
             }
             var pCol = pane.GetComponent<Collider>();
@@ -3537,7 +3547,7 @@ namespace TomorrowsCrime.Procedural.Hotel
                 }
                 foreach (var c in visual.GetComponentsInChildren<Collider>(true)) DestroySafe(c);
                 var seatComp = chairGo.AddComponent<InteractableSeat>();
-                seatComp.Configure("Art Deco Velvet Armchair", new Vector3(0f, 0.44f, 0.06f), new Vector3(0f, 0.05f, 0.92f));
+                seatComp.Configure("Art Deco Velvet Armchair", new Vector3(0f, 0.46f, 0.08f), new Vector3(0f, 0f, 0.92f), 0.78f, 105f, 0f);
                 return chairGo;
             }
 
@@ -3675,6 +3685,9 @@ namespace TomorrowsCrime.Procedural.Hotel
                     if (tuft.GetComponent<Collider>() != null) DestroySafe(tuft.GetComponent<Collider>());
                 }
             }
+
+            var fallbackSeat = chairGo.AddComponent<InteractableSeat>();
+            fallbackSeat.Configure("Art Deco Velvet Armchair", new Vector3(0f, 0.46f, 0.08f), new Vector3(0f, 0f, 0.92f), 0.78f, 105f, 0f);
 
             return chairGo;
         }
@@ -4269,17 +4282,21 @@ namespace TomorrowsCrime.Procedural.Hotel
             Material gfDialMat = faceMat;
             if (dialTex != null)
             {
-                Shader gfSh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-                gfDialMat = new Material(gfSh) { name = "M_GrandfatherClockDial" };
-                if (gfDialMat.HasProperty("_BaseMap")) gfDialMat.SetTexture("_BaseMap", dialTex);
-                if (gfDialMat.HasProperty("_MainTex")) gfDialMat.SetTexture("_MainTex", dialTex);
-                if (gfDialMat.HasProperty("_BaseColor")) gfDialMat.SetColor("_BaseColor", new Color(0.96f, 0.91f, 0.80f));
-                if (gfDialMat.HasProperty("_Smoothness")) gfDialMat.SetFloat("_Smoothness", 0.55f);
-                if (gfDialMat.HasProperty("_EmissionMap"))
+                if (!_texturedMatCache.TryGetValue("M_GrandfatherClockDial", out gfDialMat) || gfDialMat == null)
                 {
-                    gfDialMat.EnableKeyword("_EMISSION");
-                    gfDialMat.SetTexture("_EmissionMap", dialTex);
-                    gfDialMat.SetColor("_EmissionColor", new Color(0.45f, 0.35f, 0.18f));
+                    Shader gfSh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+                    gfDialMat = new Material(gfSh) { name = "M_GrandfatherClockDial" };
+                    if (gfDialMat.HasProperty("_BaseMap")) gfDialMat.SetTexture("_BaseMap", dialTex);
+                    if (gfDialMat.HasProperty("_MainTex")) gfDialMat.SetTexture("_MainTex", dialTex);
+                    if (gfDialMat.HasProperty("_BaseColor")) gfDialMat.SetColor("_BaseColor", new Color(0.96f, 0.91f, 0.80f));
+                    if (gfDialMat.HasProperty("_Smoothness")) gfDialMat.SetFloat("_Smoothness", 0.55f);
+                    if (gfDialMat.HasProperty("_EmissionMap"))
+                    {
+                        gfDialMat.EnableKeyword("_EMISSION");
+                        gfDialMat.SetTexture("_EmissionMap", dialTex);
+                        gfDialMat.SetColor("_EmissionColor", new Color(0.45f, 0.35f, 0.18f));
+                    }
+                    _texturedMatCache["M_GrandfatherClockDial"] = gfDialMat;
                 }
             }
             var face = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -4319,10 +4336,7 @@ namespace TomorrowsCrime.Procedural.Hotel
             recess.transform.SetParent(clockRoot.transform, false);
             recess.transform.localPosition = new Vector3(0f, 1.32f, 0.252f);
             recess.transform.localScale = new Vector3(0.38f, 0.96f, 0.015f);
-            Shader recSh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-            var recMat = new Material(recSh) { name = "M_ClockRecess" };
-            if (recMat.HasProperty("_BaseColor")) recMat.SetColor("_BaseColor", new Color(0.05f, 0.04f, 0.03f));
-            if (recMat.HasProperty("_Smoothness")) recMat.SetFloat("_Smoothness", 0.85f);
+            var recMat = CreateSolidPBRMaterial("M_ClockRecess", new Color(0.05f, 0.04f, 0.03f), 0f, 0.85f);
             recess.GetComponent<Renderer>().sharedMaterial = recMat;
             if (recess.GetComponent<Collider>() != null) DestroySafe(recess.GetComponent<Collider>());
 
@@ -4881,12 +4895,8 @@ namespace TomorrowsCrime.Procedural.Hotel
             root.transform.SetParent(parent, false);
             root.transform.localPosition = localPos;
 
-            Shader sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-            var shadeMat = new Material(sh) { name = "M_ChandelierAmberShade" };
             Color amber = new Color(1.0f, 0.72f, 0.34f);
-            if (shadeMat.HasProperty("_BaseColor")) shadeMat.SetColor("_BaseColor", amber);
-            if (shadeMat.HasProperty("_Smoothness")) shadeMat.SetFloat("_Smoothness", 0.68f);
-            if (shadeMat.HasProperty("_EmissionColor")) { shadeMat.EnableKeyword("_EMISSION"); shadeMat.SetColor("_EmissionColor", amber * 1.15f); }
+            var shadeMat = CreateEmissivePBRMaterial("M_ChandelierAmberShade", amber, amber * 1.15f, 0.68f);
 
             var chandPrefab = Resources.Load<GameObject>("Models/Prop_Chandelier_ArtDeco_AAA");
             if (chandPrefab != null)
@@ -4895,12 +4905,8 @@ namespace TomorrowsCrime.Procedural.Hotel
                 cInst.name = "Chandelier_BlenderAAA";
                 cInst.transform.localPosition = Vector3.zero;
                 cInst.transform.localRotation = Quaternion.identity;
-                var crystalMat = new Material(sh) { name = "M_ChandelierCrystal" };
-                Color crysTint = new Color(0.96f, 0.92f, 0.84f);
-                if (crystalMat.HasProperty("_BaseColor")) crystalMat.SetColor("_BaseColor", crysTint);
-                if (crystalMat.HasProperty("_Smoothness")) crystalMat.SetFloat("_Smoothness", 0.96f);
+                var crystalMat = CreateEmissivePBRMaterial("M_ChandelierCrystal", new Color(0.96f, 0.92f, 0.84f), amber * 0.42f, 0.96f);
                 if (crystalMat.HasProperty("_Metallic")) crystalMat.SetFloat("_Metallic", 0.18f);
-                if (crystalMat.HasProperty("_EmissionColor")) { crystalMat.EnableKeyword("_EMISSION"); crystalMat.SetColor("_EmissionColor", amber * 0.42f); }
                 foreach (var mr in cInst.GetComponentsInChildren<MeshRenderer>(true))
                 {
                     if (mr.name == "Chand_Brass" && brassMat != null) mr.sharedMaterial = brassMat;
@@ -5080,15 +5086,20 @@ namespace TomorrowsCrime.Procedural.Hotel
             var rend = canvas.GetComponent<Renderer>();
             if (rend != null)
             {
-                Shader shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-                var artMat = new Material(shader) { name = $"M_{name}" };
-                if (artMat.HasProperty("_BaseMap")) artMat.SetTexture("_BaseMap", tex);
-                if (artMat.HasProperty("_MainTex")) artMat.SetTexture("_MainTex", tex);
-                if (artMat.HasProperty("_BaseColor")) artMat.SetColor("_BaseColor", Color.white);
-                if (artMat.HasProperty("_Smoothness")) artMat.SetFloat("_Smoothness", 0.25f);
-                // Subtle self-lit museum canvas sheen so artwork reads vividly in moody twilight
-                if (artMat.HasProperty("_EmissionMap")) artMat.SetTexture("_EmissionMap", tex);
-                if (artMat.HasProperty("_EmissionColor")) { artMat.EnableKeyword("_EMISSION"); artMat.SetColor("_EmissionColor", Color.white * 0.28f); }
+                string artKey = tex != null ? tex.name : name;
+                if (!_paintingMatCache.TryGetValue(artKey, out var artMat) || artMat == null)
+                {
+                    Shader shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+                    artMat = new Material(shader) { name = $"M_Painting_{artKey}" };
+                    if (artMat.HasProperty("_BaseMap")) artMat.SetTexture("_BaseMap", tex);
+                    if (artMat.HasProperty("_MainTex")) artMat.SetTexture("_MainTex", tex);
+                    if (artMat.HasProperty("_BaseColor")) artMat.SetColor("_BaseColor", Color.white);
+                    if (artMat.HasProperty("_Smoothness")) artMat.SetFloat("_Smoothness", 0.25f);
+                    // Subtle self-lit museum canvas sheen so artwork reads vividly in moody twilight
+                    if (artMat.HasProperty("_EmissionMap")) artMat.SetTexture("_EmissionMap", tex);
+                    if (artMat.HasProperty("_EmissionColor")) { artMat.EnableKeyword("_EMISSION"); artMat.SetColor("_EmissionColor", Color.white * 0.28f); }
+                    _paintingMatCache[artKey] = artMat;
+                }
                 rend.sharedMaterial = artMat;
             }
 
@@ -5779,7 +5790,7 @@ namespace TomorrowsCrime.Procedural.Hotel
                 }
                 foreach (var c in visual.GetComponentsInChildren<Collider>(true)) DestroySafe(c);
                 var sofaSeat = root.AddComponent<InteractableSeat>();
-                sofaSeat.Configure("Tufted Chesterfield Sofa", new Vector3(0f, 0.44f, 0.08f), new Vector3(0f, 0.05f, 1.02f));
+                sofaSeat.Configure("Tufted Chesterfield Sofa", new Vector3(0f, 0.44f, 0.12f), new Vector3(0f, 0f, 1.02f), 0.78f, 105f, 0.70f);
                 return;
             }
 
@@ -5791,6 +5802,9 @@ namespace TomorrowsCrime.Procedural.Hotel
             apron.transform.localScale = new Vector3(2.28f, 0.12f, 0.78f);
             if (woodMat != null) apron.GetComponent<Renderer>().sharedMaterial = woodMat;
             if (apron.GetComponent<Collider>() != null) DestroySafe(apron.GetComponent<Collider>());
+
+            var fallbackSofaSeat = root.AddComponent<InteractableSeat>();
+            fallbackSofaSeat.Configure("Tufted Chesterfield Sofa", new Vector3(0f, 0.44f, 0.12f), new Vector3(0f, 0f, 1.02f), 0.78f, 105f, 0.70f);
         }
 
         private static void BuildSolidFireplace(Transform parent, Vector3 position, Dictionary<string, Material> mats, string name, Quaternion rotation = default)
@@ -5825,10 +5839,7 @@ namespace TomorrowsCrime.Procedural.Hotel
             backPanel.transform.SetParent(fireRoot.transform, false);
             backPanel.transform.localPosition = new Vector3(0f, 0.80f, -0.26f);
             backPanel.transform.localScale = new Vector3(2.50f, 1.48f, 0.18f);
-            Shader litSh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-            var sootMat = new Material(litSh) { name = "M_FireplaceSoot" };
-            if (sootMat.HasProperty("_BaseColor")) sootMat.SetColor("_BaseColor", new Color(0.06f, 0.05f, 0.05f));
-            if (sootMat.HasProperty("_Smoothness")) sootMat.SetFloat("_Smoothness", 0.08f);
+            var sootMat = CreateSolidPBRMaterial("M_FireplaceSoot", new Color(0.06f, 0.05f, 0.05f), 0f, 0.08f);
             backPanel.GetComponent<Renderer>().sharedMaterial = sootMat;
             if (backPanel.GetComponent<Collider>() != null) DestroySafe(backPanel.GetComponent<Collider>());
 
@@ -5907,10 +5918,7 @@ namespace TomorrowsCrime.Procedural.Hotel
             emberBed.transform.SetParent(fireRoot.transform, false);
             emberBed.transform.localPosition = new Vector3(0f, 0.18f, 0.02f);
             emberBed.transform.localScale = new Vector3(1.10f, 0.08f, 0.42f);
-            var emberMat = new Material(litSh) { name = "M_GlowingEmbers" };
-            Color emberCol = new Color(1.0f, 0.28f, 0.04f);
-            if (emberMat.HasProperty("_BaseColor")) emberMat.SetColor("_BaseColor", emberCol);
-            if (emberMat.HasProperty("_EmissionColor")) { emberMat.EnableKeyword("_EMISSION"); emberMat.SetColor("_EmissionColor", emberCol * 3.8f); }
+            var emberMat = CreateEmissivePBRMaterial("M_GlowingEmbers", new Color(1.0f, 0.28f, 0.04f), new Color(1.0f, 0.28f, 0.04f) * 3.8f, 0.25f);
             emberBed.GetComponent<Renderer>().sharedMaterial = emberMat;
             if (emberBed.GetComponent<Collider>() != null) DestroySafe(emberBed.GetComponent<Collider>());
 
@@ -5982,43 +5990,49 @@ namespace TomorrowsCrime.Procedural.Hotel
             var psr = fireFxGo.GetComponent<ParticleSystemRenderer>();
             if (psr != null)
             {
-                // Use Additive Soft Particle shader with explicit URP transparent keywords so flames are silky & never square!
-                Shader pSh = Shader.Find("Particles/Standard Unlit")
-                          ?? Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                          ?? Shader.Find("Legacy Shaders/Particles/Additive");
-                var pMat = new Material(pSh) { name = "M_FireplaceParticle" };
-                if (pMat.HasProperty("_BaseColor")) pMat.SetColor("_BaseColor", new Color(1.0f, 0.72f, 0.25f, 1f));
-                if (pMat.HasProperty("_Color")) pMat.SetColor("_Color", new Color(1.0f, 0.72f, 0.25f, 1f));
-                if (pMat.HasProperty("_TintColor")) pMat.SetColor("_TintColor", new Color(1.0f, 0.68f, 0.22f, 0.85f));
-                // Procedural soft radial flame sprite with clean transparent border
-                int texSz = 64;
-                var softTex = new Texture2D(texSz, texSz, TextureFormat.RGBA32, false);
-                softTex.wrapMode = TextureWrapMode.Clamp;
-                for (int py = 0; py < texSz; py++)
+                if (!_texturedMatCache.TryGetValue("M_FireplaceParticle", out var pMat) || pMat == null)
                 {
-                    for (int px = 0; px < texSz; px++)
+                    // Use Additive Soft Particle shader with explicit URP transparent keywords so flames are silky & never square!
+                    Shader pSh = Shader.Find("Particles/Standard Unlit")
+                              ?? Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                              ?? Shader.Find("Legacy Shaders/Particles/Additive");
+                    pMat = new Material(pSh) { name = "M_FireplaceParticle" };
+                    if (pMat.HasProperty("_BaseColor")) pMat.SetColor("_BaseColor", new Color(1.0f, 0.72f, 0.25f, 1f));
+                    if (pMat.HasProperty("_Color")) pMat.SetColor("_Color", new Color(1.0f, 0.72f, 0.25f, 1f));
+                    if (pMat.HasProperty("_TintColor")) pMat.SetColor("_TintColor", new Color(1.0f, 0.68f, 0.22f, 0.85f));
+                    if (_cachedSoftFlameTex == null)
                     {
-                        float dx = (px / (float)(texSz - 1)) * 2f - 1f;
-                        float dy = (py / (float)(texSz - 1)) * 2f - 1f;
-                        float dist = Mathf.Sqrt(dx * dx + dy * dy);
-                        float a = Mathf.Clamp01(1f - dist);
-                        a = a * a * a;
-                        softTex.SetPixel(px, py, new Color(1f, 0.9f, 0.6f, a));
+                        int texSz = 64;
+                        _cachedSoftFlameTex = new Texture2D(texSz, texSz, TextureFormat.RGBA32, false);
+                        _cachedSoftFlameTex.wrapMode = TextureWrapMode.Clamp;
+                        for (int py = 0; py < texSz; py++)
+                        {
+                            for (int px = 0; px < texSz; px++)
+                            {
+                                float dx = (px / (float)(texSz - 1)) * 2f - 1f;
+                                float dy = (py / (float)(texSz - 1)) * 2f - 1f;
+                                float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                                float a = Mathf.Clamp01(1f - dist);
+                                a = a * a * a;
+                                _cachedSoftFlameTex.SetPixel(px, py, new Color(1f, 0.9f, 0.6f, a));
+                            }
+                        }
+                        _cachedSoftFlameTex.Apply();
                     }
+                    if (pMat.HasProperty("_BaseMap")) pMat.SetTexture("_BaseMap", _cachedSoftFlameTex);
+                    if (pMat.HasProperty("_MainTex")) pMat.SetTexture("_MainTex", _cachedSoftFlameTex);
+                    if (pMat.HasProperty("_Mode")) pMat.SetFloat("_Mode", 4f); // Additive on Standard Unlit
+                    if (pMat.HasProperty("_Surface")) pMat.SetFloat("_Surface", 1f);
+                    if (pMat.HasProperty("_Blend")) pMat.SetFloat("_Blend", 2f);
+                    pMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                    pMat.EnableKeyword("_ALPHAPREMULTIPLY_ON");
+                    pMat.SetOverrideTag("RenderType", "Transparent");
+                    pMat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                    pMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.One);
+                    pMat.SetInt("_ZWrite", 0);
+                    pMat.renderQueue = 3000;
+                    _texturedMatCache["M_FireplaceParticle"] = pMat;
                 }
-                softTex.Apply();
-                if (pMat.HasProperty("_BaseMap")) pMat.SetTexture("_BaseMap", softTex);
-                if (pMat.HasProperty("_MainTex")) pMat.SetTexture("_MainTex", softTex);
-                if (pMat.HasProperty("_Mode")) pMat.SetFloat("_Mode", 4f); // Additive on Standard Unlit
-                if (pMat.HasProperty("_Surface")) pMat.SetFloat("_Surface", 1f);
-                if (pMat.HasProperty("_Blend")) pMat.SetFloat("_Blend", 2f);
-                pMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-                pMat.EnableKeyword("_ALPHAPREMULTIPLY_ON");
-                pMat.SetOverrideTag("RenderType", "Transparent");
-                pMat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-                pMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.One);
-                pMat.SetInt("_ZWrite", 0);
-                pMat.renderQueue = 3000;
                 psr.sharedMaterial = pMat;
                 psr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
@@ -6030,10 +6044,7 @@ namespace TomorrowsCrime.Procedural.Hotel
             emberGlow.transform.SetParent(fireRoot.transform, false);
             emberGlow.transform.localPosition = new Vector3(0f, 0.25f, 0.04f);
             emberGlow.transform.localScale = new Vector3(0.46f, 0.14f, 0.20f);
-            var fireCoreMat = new Material(litSh) { name = "M_FireplaceCore" };
-            Color coreCol = new Color(1.0f, 0.36f, 0.06f);
-            if (fireCoreMat.HasProperty("_BaseColor")) fireCoreMat.SetColor("_BaseColor", coreCol);
-            if (fireCoreMat.HasProperty("_EmissionColor")) { fireCoreMat.EnableKeyword("_EMISSION"); fireCoreMat.SetColor("_EmissionColor", coreCol * 2.2f); }
+            var fireCoreMat = CreateEmissivePBRMaterial("M_FireplaceCore", new Color(1.0f, 0.36f, 0.06f), new Color(1.0f, 0.36f, 0.06f) * 2.2f, 0.25f);
             emberGlow.GetComponent<Renderer>().sharedMaterial = fireCoreMat;
             if (emberGlow.GetComponent<Collider>() != null) DestroySafe(emberGlow.GetComponent<Collider>());
 
@@ -6420,6 +6431,8 @@ namespace TomorrowsCrime.Procedural.Hotel
                     mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
                 }
                 foreach (var c in sInst.GetComponentsInChildren<Collider>(true)) DestroySafe(c);
+                var stoolSeat = stool.AddComponent<InteractableSeat>();
+                stoolSeat.Configure("Art Deco Barstool", new Vector3(0f, 0.72f, 0f), new Vector3(0f, 0f, 0.78f), 0.76f, 180f, 0f);
                 return;
             }
 
@@ -6459,6 +6472,9 @@ namespace TomorrowsCrime.Procedural.Hotel
             if (seat.GetComponent<Renderer>() != null && cushionMat != null) seat.GetComponent<Renderer>().sharedMaterial = cushionMat;
             var sc = seat.GetComponent<Collider>();
             if (sc != null) DestroySafe(sc);
+
+            var fallbackStoolSeat = stool.AddComponent<InteractableSeat>();
+            fallbackStoolSeat.Configure("Art Deco Barstool", new Vector3(0f, 0.72f, 0f), new Vector3(0f, 0f, 0.78f), 0.76f, 180f, 0f);
         }
 
         private static void BuildSunLounger(Transform parent, Vector3 localPos, Quaternion localRot, Material frameMat, Material cushionMat, string name)

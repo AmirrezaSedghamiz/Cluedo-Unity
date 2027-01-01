@@ -229,23 +229,159 @@ namespace TomorrowsCrime.World
     }
 
     /// <summary>
-    /// Interactive hotel sofa or lounge armchair allowing the detective to sit smoothly,
-    /// survey the room from a realistic seated vantage, and stand back up effortlessly.
+    /// Interactive hotel sofa, lounge armchair, or barstool allowing the detective to sit smoothly,
+    /// survey the room from a realistic seated vantage with backrest-safe look limits,
+    /// and stand back up onto a verified clear floor spot.
     /// </summary>
     public class InteractableSeat : MonoBehaviour, IInteractable
     {
+        private static readonly Collider[] _overlapBuffer = new Collider[24];
+        private static readonly RaycastHit[] _floorHitBuffer = new RaycastHit[8];
+
         [SerializeField] private string seatDisplayName = "Velvet Armchair";
-        [SerializeField] private Vector3 localSeatOffset = new Vector3(0f, 0.42f, 0.06f);
-        [SerializeField] private Vector3 localStandOffset = new Vector3(0f, 0.05f, 0.92f);
+        [SerializeField] private Vector3 localSeatOffset = new Vector3(0f, 0.46f, 0.08f);
+        [SerializeField] private Vector3 localStandOffset = new Vector3(0f, 0f, 0.92f);
+        [SerializeField] private float seatedEyeOffsetAboveSeat = 0.78f;
+        [SerializeField] private float seatedYawLimit = 105f;
+        [SerializeField] private float seatHalfWidth = 0f;
+
+        public string SeatDisplayName => seatDisplayName;
+        public Vector3 LocalSeatOffset => localSeatOffset;
+        public Vector3 LocalStandOffset => localStandOffset;
+        public float SeatedEyeOffsetAboveSeat => seatedEyeOffsetAboveSeat;
+        public float SeatedYawLimit => seatedYawLimit;
+        public float SeatHalfWidth => seatHalfWidth;
 
         public bool CanInteract => true;
         public string InteractionPrompt => $"Sit in {seatDisplayName} {InputBindings.GetBracketTag(ControlAction.Interact)}";
 
         public void Configure(string displayName, Vector3 seatOffset, Vector3 standOffset)
         {
+            Configure(displayName, seatOffset, standOffset, 0.78f, 105f, 0f);
+        }
+
+        public void Configure(string displayName, Vector3 seatOffset, Vector3 standOffset,
+            float eyeOffsetAboveSeat, float yawLimit, float halfWidth = 0f)
+        {
             seatDisplayName = string.IsNullOrEmpty(displayName) ? "Armchair" : displayName;
             localSeatOffset = seatOffset;
-            localStandOffset = standOffset;
+            localStandOffset = new Vector3(standOffset.x, 0f, standOffset.z);
+            seatedEyeOffsetAboveSeat = Mathf.Clamp(eyeOffsetAboveSeat, 0.45f, 1.15f);
+            seatedYawLimit = Mathf.Clamp(yawLimit, 30f, 180f);
+            seatHalfWidth = Mathf.Max(0f, halfWidth);
+        }
+
+        public Vector3 ComputeSeatLocalPosition(Vector3 interactorWorldPos)
+        {
+            Vector3 localSeat = localSeatOffset;
+            if (seatHalfWidth > 0.01f)
+            {
+                Vector3 interactorLocal = transform.InverseTransformPoint(interactorWorldPos);
+                localSeat.x = Mathf.Clamp(interactorLocal.x, -seatHalfWidth, seatHalfWidth);
+            }
+            return localSeat;
+        }
+
+        public Vector3 ComputeSeatWorldPosition(Vector3 interactorWorldPos)
+        {
+            return transform.TransformPoint(ComputeSeatLocalPosition(interactorWorldPos));
+        }
+
+        /// <summary>
+        /// Checks whether a full standing player capsule fits cleanly at footWorldPos
+        /// without clipping into walls, furniture, tables, or the chair itself.
+        /// Ignores only colliders belonging to ignorePlayerRoot.
+        /// </summary>
+        public static bool IsStandingSpotClear(Vector3 footWorldPos, Transform ignorePlayerRoot, out float resolvedFloorY)
+        {
+            resolvedFloorY = footWorldPos.y;
+
+            // Find solid floor surface directly beneath candidate spot
+            float bestFloorY = float.NegativeInfinity;
+            int floorHits = UnityEngine.Physics.RaycastNonAlloc(
+                footWorldPos + Vector3.up * 0.65f,
+                Vector3.down,
+                _floorHitBuffer,
+                1.25f,
+                ~0,
+                QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < floorHits; i++)
+            {
+                var hit = _floorHitBuffer[i];
+                if (hit.collider == null) continue;
+                if (ignorePlayerRoot != null && hit.collider.transform.IsChildOf(ignorePlayerRoot)) continue;
+                if (hit.normal.y < 0.65f) continue;
+                if (hit.point.y > bestFloorY) bestFloorY = hit.point.y;
+            }
+
+            if (!float.IsNegativeInfinity(bestFloorY))
+            {
+                resolvedFloorY = bestFloorY;
+            }
+
+            Vector3 capsuleBottom = new Vector3(footWorldPos.x, resolvedFloorY + 0.38f, footWorldPos.z);
+            Vector3 capsuleTop = new Vector3(footWorldPos.x, resolvedFloorY + 1.82f, footWorldPos.z);
+            int hitCount = UnityEngine.Physics.OverlapCapsuleNonAlloc(
+                capsuleBottom,
+                capsuleTop,
+                0.30f,
+                _overlapBuffer,
+                ~0,
+                QueryTriggerInteraction.Ignore);
+
+            for (int i = 0; i < hitCount; i++)
+            {
+                var col = _overlapBuffer[i];
+                if (col == null) continue;
+                if (ignorePlayerRoot != null && col.transform.IsChildOf(ignorePlayerRoot)) continue;
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Searches priority exit offsets around the seat (front, diagonals, sides, further front,
+        /// rear diagonals, rear, then pre-sit position) using a full standing capsule clearance check.
+        /// Guarantees returning a valid position so the player can never be trapped in a chair.
+        /// </summary>
+        public bool TryFindSafeStandPosition(Transform ignorePlayerRoot, Vector3 seatLocalPos,
+            Vector3 fallbackPreSitPos, out Vector3 safeStandWorld)
+        {
+            float sx = seatLocalPos.x;
+            float frontZ = Mathf.Max(0.76f, localStandOffset.z);
+
+            Vector3[] localCandidates =
+            {
+                new Vector3(sx, 0f, frontZ),
+                new Vector3(sx + 0.68f, 0f, 0.72f),
+                new Vector3(sx - 0.68f, 0f, 0.72f),
+                new Vector3(sx + 0.88f, 0f, 0.08f),
+                new Vector3(sx - 0.88f, 0f, 0.08f),
+                new Vector3(sx, 0f, frontZ + 0.35f),
+                new Vector3(sx + 0.78f, 0f, -0.72f),
+                new Vector3(sx - 0.78f, 0f, -0.72f),
+                new Vector3(sx, 0f, -0.88f)
+            };
+
+            for (int i = 0; i < localCandidates.Length; i++)
+            {
+                Vector3 candidateWorld = transform.TransformPoint(localCandidates[i]);
+                if (IsStandingSpotClear(candidateWorld, ignorePlayerRoot, out float floorY))
+                {
+                    safeStandWorld = new Vector3(candidateWorld.x, floorY + 0.02f, candidateWorld.z);
+                    return true;
+                }
+            }
+
+            if (IsStandingSpotClear(fallbackPreSitPos, ignorePlayerRoot, out float fallbackFloorY))
+            {
+                safeStandWorld = new Vector3(fallbackPreSitPos.x, fallbackFloorY + 0.02f, fallbackPreSitPos.z);
+                return true;
+            }
+
+            safeStandWorld = new Vector3(fallbackPreSitPos.x, Mathf.Max(fallbackPreSitPos.y, transform.position.y + 0.02f), fallbackPreSitPos.z);
+            return false;
         }
 
         public void Interact(GameObject interactor)
@@ -254,22 +390,17 @@ namespace TomorrowsCrime.World
             var player = interactor.GetComponent<PlayerController>();
             if (player == null) return;
 
-            if (player.IsSeated)
+            if (player.IsSeated || player.IsSeatTransitioning)
             {
                 player.StandUp();
                 return;
             }
 
-            Vector3 seatWorld = transform.TransformPoint(localSeatOffset);
-            Vector3 standWorld = transform.TransformPoint(localStandOffset);
+            Vector3 seatLocal = ComputeSeatLocalPosition(interactor.transform.position);
+            Vector3 seatWorld = transform.TransformPoint(seatLocal);
+            TryFindSafeStandPosition(interactor.transform, seatLocal, interactor.transform.position, out Vector3 standWorld);
 
-            // Safety check: if stand point is blocked by a table or wall, use the player's current position
-            if (UnityEngine.Physics.CheckSphere(standWorld + Vector3.up * 0.9f, 0.28f, ~0, QueryTriggerInteraction.Ignore))
-            {
-                standWorld = interactor.transform.position;
-            }
-
-            player.SitOn(seatWorld, transform.rotation, standWorld, seatDisplayName);
+            player.SitOn(this, seatWorld, transform.rotation, standWorld, seatDisplayName, seatedEyeOffsetAboveSeat, seatedYawLimit);
         }
     }
 }

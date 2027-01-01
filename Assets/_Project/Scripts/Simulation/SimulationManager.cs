@@ -62,11 +62,25 @@ namespace TomorrowsCrime.Simulation
         {
             Clock?.Tick(Time.deltaTime);
 
-            // Developer speed & debug hotkeys
-            if (Input.GetKeyDown(KeyCode.Alpha1)) Clock?.SetTimeScale(1.0f);
-            if (Input.GetKeyDown(KeyCode.Alpha2)) Clock?.SetTimeScale(2.0f);
-            if (Input.GetKeyDown(KeyCode.Alpha5)) Clock?.SetTimeScale(5.0f);
-            if (Input.GetKeyDown(KeyCode.P)) Clock?.TogglePause();
+            // Developer speed & debug hotkeys (Editor/Debug builds only, never during typing/menus/cinematics)
+            if (Application.isEditor || Debug.isDebugBuild)
+            {
+                var uiMgr = TomorrowsCrime.UI.Core.UIManager.Instance;
+                bool uiBlocksHotkeys = uiMgr != null &&
+                    (uiMgr.IsTypingInField ||
+                     uiMgr.CurrentState == TomorrowsCrime.UI.Core.UIState.MainMenu ||
+                     uiMgr.CurrentState == TomorrowsCrime.UI.Core.UIState.PauseMenu);
+                bool cinematicActive = TomorrowsCrime.UI.Intro.StoryIntroVideoController.IsPlayingIntro ||
+                    TomorrowsCrime.Player.CrimeSceneCinematicIntro.IsAnyPlaying;
+
+                if (!uiBlocksHotkeys && !cinematicActive)
+                {
+                    if (Input.GetKeyDown(KeyCode.Alpha1)) Clock?.SetTimeScale(1.0f);
+                    if (Input.GetKeyDown(KeyCode.Alpha2)) Clock?.SetTimeScale(2.0f);
+                    if (Input.GetKeyDown(KeyCode.Alpha5)) Clock?.SetTimeScale(5.0f);
+                    if (Input.GetKeyDown(KeyCode.P)) Clock?.TogglePause();
+                }
+            }
         }
 
         public void RegisterResetReceiver(ILoopResetReceiver receiver)
@@ -129,11 +143,19 @@ namespace TomorrowsCrime.Simulation
                 var expiredResult = new TomorrowsCrime.Investigation.AccusationResult
                 {
                     IsCorrect = false,
-                    Title = "TIME EXPIRED — THE TRAIL HAS GONE COLD",
+                    Title = TomorrowsCrime.Localization.LocalizationManager.Pick(
+                        "TIME EXPIRED — THE TRAIL HAS GONE COLD",
+                        "زمان به پایان رسید — ردّ ماجرا سرد شد"),
                     DetailedResolution = truth != null
-                        ? $"Twenty minutes elapsed before you could close the case on '{truth.CaseTitle}'.\n\nThe killer slipped away into the London fog before an arrest warrant could be issued."
-                        : "Twenty minutes elapsed before you could solve the mystery. The trail has gone cold.",
-                    RebuttalReason = "The 20-minute investigation window expired.",
+                        ? TomorrowsCrime.Localization.LocalizationManager.Pick(
+                            $"Twenty minutes elapsed before you could close the case on '{truth.CaseTitle}'.\n\nThe killer slipped away into the London fog before an arrest warrant could be issued.",
+                            $"بیست دقیقه گذشت پیش از آن‌که پرونده «{TomorrowsCrime.Localization.LocalizationManager.TranslateDynamicTerms(truth.CaseTitle)}» را ببندید.\n\nقاتل پیش از صدور حکم بازداشت در مه لندن ناپدید شد.")
+                        : TomorrowsCrime.Localization.LocalizationManager.Pick(
+                            "Twenty minutes elapsed before you could solve the mystery. The trail has gone cold.",
+                            "بیست دقیقه گذشت پیش از آن‌که معما حل شود. ردّ ماجرا سرد شده است."),
+                    RebuttalReason = TomorrowsCrime.Localization.LocalizationManager.Pick(
+                        "The 20-minute investigation window expired.",
+                        "مهلت ۲۰ دقیقه‌ای تحقیق به پایان رسید."),
                     SimSeconds = Clock != null ? Clock.ElapsedSeconds : 1200f,
                     LoopsElapsed = 1
                 };
@@ -143,6 +165,10 @@ namespace TomorrowsCrime.Simulation
 
         private void OnDestroy()
         {
+            if (Clock != null)
+            {
+                Clock.OnTimeExpired -= HandleTimeExpired;
+            }
             if (Instance == this)
             {
                 Instance = null;

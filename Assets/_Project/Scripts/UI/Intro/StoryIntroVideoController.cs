@@ -39,15 +39,10 @@ namespace TomorrowsCrime.UI.Intro
         private bool _isPrepared;
         private float _elapsed;
         private float _prepareElapsed;
-        private bool _previousClockPaused;
-        private bool _hadPreviousClock;
-        private CursorLockMode _previousCursorLock;
-        private bool _previousCursorVisible;
         private PlayerController _playerController;
         private readonly Dictionary<AudioSource, bool> _mutedSceneAudio = new();
 
         private GUIStyle _skipBtnStyle;
-        private GUIStyle _hintStyle;
         private GUIStyle _loadingStyle;
 
         public static string GetVideoFilePath()
@@ -73,11 +68,17 @@ namespace TomorrowsCrime.UI.Intro
             _instance = null;
         }
 
-        public static void PlayStoryIntro(Action onComplete = null, bool forceReplay = false)
+        public static bool ShouldPlaySessionIntro()
         {
             GameLanguage activeLang = LocalizationManager.CurrentLanguage;
             bool languageChanged = _lastPlayedLanguage.HasValue && _lastPlayedLanguage.Value != activeLang;
-            if (!forceReplay && HasPlayedSessionIntro && !languageChanged)
+            return !HasPlayedSessionIntro || languageChanged;
+        }
+
+        public static void PlayStoryIntro(Action onComplete = null, bool forceReplay = false)
+        {
+            GameLanguage activeLang = LocalizationManager.CurrentLanguage;
+            if (!forceReplay && !ShouldPlaySessionIntro())
             {
                 onComplete?.Invoke();
                 return;
@@ -114,11 +115,9 @@ namespace TomorrowsCrime.UI.Intro
             _elapsed = 0f;
             _prepareElapsed = 0f;
 
-            // Capture and pause simulation clock
-            _hadPreviousClock = SimulationManager.Instance != null && SimulationManager.Instance.Clock != null;
-            if (_hadPreviousClock)
+            // Pause simulation clock while intro video plays
+            if (SimulationManager.Instance != null && SimulationManager.Instance.Clock != null)
             {
-                _previousClockPaused = SimulationManager.Instance.Clock.IsPaused;
                 SimulationManager.Instance.Clock.SetPaused(true);
             }
 
@@ -133,9 +132,7 @@ namespace TomorrowsCrime.UI.Intro
             // (keeps Display 1 active so "No cameras rendering" never shows and MainMenu state is preserved!)
             UIManager.SetWorldRenderingSuppressed("StoryIntroVideo", true);
 
-            // Save cursor state & show cursor so player can click Skip button if desired
-            _previousCursorLock = Cursor.lockState;
-            _previousCursorVisible = Cursor.visible;
+            // Show cursor so player can click Skip button if desired
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
 
@@ -190,11 +187,11 @@ namespace TomorrowsCrime.UI.Intro
 
         private void MuteOtherSceneAudioSources()
         {
-            _mutedSceneAudio.Clear();
             var sources = FindObjectsByType<AudioSource>();
             foreach (var src in sources)
             {
                 if (src == null || src == _videoAudioSource) continue;
+                if (_mutedSceneAudio.ContainsKey(src)) continue;
                 _mutedSceneAudio[src] = src.mute;
                 src.mute = true;
             }
@@ -230,6 +227,7 @@ namespace TomorrowsCrime.UI.Intro
 
         private void OnVideoError(VideoPlayer source, string message)
         {
+            if (!_isPlaying) return;
             Debug.LogWarning($"[StoryIntroVideoController] Video playback error: {message}. Continuing cleanly to gameplay.");
             CleanupPlayback(invokeCallback: true);
         }
@@ -261,6 +259,12 @@ namespace TomorrowsCrime.UI.Intro
                     return;
                 }
             }
+            else if (_videoPlayer != null && _videoPlayer.length > 0.5 && _elapsed > (float)_videoPlayer.length + 8.0f)
+            {
+                Debug.LogWarning("[StoryIntroVideoController] Playback watchdog expired before loopPointReached. Finishing cleanly.");
+                CleanupPlayback(invokeCallback: true);
+                return;
+            }
 
             // Allow instant skip after brief startup debounce
             if (_elapsed >= SkipDebounceSeconds)
@@ -275,7 +279,7 @@ namespace TomorrowsCrime.UI.Intro
             }
         }
 
-        private void CleanupPlayback(bool invokeCallback)
+        private void CleanupPlayback(bool invokeCallback, bool isTeardown = false)
         {
             bool wasPlaying = _isPlaying;
             _isPlaying = false;
@@ -309,10 +313,10 @@ namespace TomorrowsCrime.UI.Intro
 
             RestoreOtherSceneAudioSources();
 
-            if (wasPlaying)
+            if (wasPlaying && !isTeardown)
             {
                 UIState uiState = UIManager.Instance != null ? UIManager.Instance.CurrentState : UIState.InGameHUD;
-                bool inGameplay = uiState == UIState.InGameHUD;
+                bool inGameplay = uiState == UIState.InGameHUD && !CrimeSceneCinematicIntro.IsAnyPlaying;
 
                 if (inGameplay)
                 {
@@ -327,7 +331,7 @@ namespace TomorrowsCrime.UI.Intro
                     Cursor.lockState = CursorLockMode.Locked;
                     Cursor.visible = false;
                 }
-                else
+                else if (!CrimeSceneCinematicIntro.IsAnyPlaying)
                 {
                     if (SimulationManager.Instance != null && SimulationManager.Instance.Clock != null)
                     {
@@ -436,7 +440,7 @@ namespace TomorrowsCrime.UI.Intro
 
         private void OnDestroy()
         {
-            CleanupPlayback(invokeCallback: false);
+            CleanupPlayback(invokeCallback: false, isTeardown: true);
             if (_instance == this)
             {
                 _instance = null;

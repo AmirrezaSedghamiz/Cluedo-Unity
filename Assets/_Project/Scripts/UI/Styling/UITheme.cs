@@ -68,7 +68,7 @@ namespace TomorrowsCrime.UI.Styling
         public static Texture2D PocketWatchTexture => _pocketWatchTex ??= LoadTexture("UI/Sprites/UI_PocketWatch_Dial.png");
         public static Texture2D ParchmentCardTexture => _parchmentCardTex ??= LoadTexture("UI/Sprites/UI_Parchment_Card.png");
         public static Texture2D WaxSealTexture => _waxSealTex ??= LoadTexture("UI/Sprites/UI_WaxSeal_Gold.png");
-        public static Texture2D DossierFolderTexture => _dossierFolderTex ??= LoadTexture("UI/Sprites/UI_Dossier_Folder.png");
+        public static Texture2D DossierFolderTexture => _dossierFolderTex ??= (LoadTexture("UI/Sprites/UI_Dossier_Folder.png") ?? ParchmentCardTexture);
 
         private static Texture2D LoadTexture(string relativePath)
         {
@@ -431,6 +431,28 @@ namespace TomorrowsCrime.UI.Styling
         private static bool _hasDedicatedEnglishDisplay;
         private static bool _hasDedicatedEnglishBold;
         private static bool _fontsResolved;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            _colorTextures.Clear();
+            _visualAssetCache.Clear();
+            _boldStyles.Clear();
+            _displayStyles.Clear();
+            _pocketWatchTex = null;
+            _parchmentCardTex = null;
+            _waxSealTex = null;
+            _dossierFolderTex = null;
+            _persianRegularFont = null;
+            _persianBoldFont = null;
+            _englishDisplayFont = null;
+            _englishBodyFont = null;
+            _englishBoldFont = null;
+            _hasDedicatedPersianBold = false;
+            _hasDedicatedEnglishDisplay = false;
+            _hasDedicatedEnglishBold = false;
+            _fontsResolved = false;
+        }
 
         private static Font LoadBundledFont(string resourcePath)
         {

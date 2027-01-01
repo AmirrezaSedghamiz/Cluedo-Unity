@@ -29,6 +29,20 @@ namespace TomorrowsCrime.UI.Menu
         private GUIStyle _ctrlStyle;
         private GUIStyle _faBtnStyle;
         private GUIStyle _faBtnPrimaryStyle;
+        private bool _audioSettingsDirty;
+
+        private void Update()
+        {
+            var uiMgr = UIManager.Instance;
+            if (uiMgr == null || uiMgr.CurrentState != UIState.PauseMenu) return;
+            if (StoryIntroVideoController.IsPlayingIntro) return;
+
+            if (Input.GetKeyDown(KeyCode.R))
+            {
+                AudioManager.Instance?.PlayPaperRustle();
+                uiMgr.TriggerLoopResetFromMenu();
+            }
+        }
 
         private void OnGUI()
         {
@@ -330,7 +344,7 @@ namespace TomorrowsCrime.UI.Menu
             if (Mathf.Abs(newMaster - masterVol) > 0.002f && sm != null)
             {
                 sm.SetMasterVolume(newMaster);
-                sm.SaveSettings();
+                _audioSettingsDirty = true;
             }
             ay += 38f;
 
@@ -340,7 +354,13 @@ namespace TomorrowsCrime.UI.Menu
             if (Mathf.Abs(newVoice - voiceVol) > 0.002f && sm != null)
             {
                 sm.SetVoiceVolume(newVoice);
+                _audioSettingsDirty = true;
+            }
+
+            if (_audioSettingsDirty && sm != null && Event.current != null && Event.current.type == EventType.MouseUp)
+            {
                 sm.SaveSettings();
+                _audioSettingsDirty = false;
             }
 
             y = audioCard.yMax + 12f;

@@ -69,7 +69,8 @@ namespace TomorrowsCrime.UI.Modals
 
             bool isFa = LocalizationManager.IsPersian;
 
-            bool isTimeExpired = !_lastResult.IsCorrect && _lastResult.Title != null && _lastResult.Title.Contains("TIME EXPIRED");
+            bool isTimeExpired = !_lastResult.IsCorrect && _lastResult.Title != null &&
+                (_lastResult.Title.Contains("TIME EXPIRED") || _lastResult.Title.Contains("زمان به پایان رسید"));
 
             // Title
             _titleStyle ??= new GUIStyle(UITheme.TitleStyle)
@@ -206,8 +207,6 @@ namespace TomorrowsCrime.UI.Modals
 
         private void StartNextInvestigation()
         {
-            UIManager.Instance?.CloseModal();
-
             // Trigger new procedural case through GameSessionManager or GenerationPipeline
             var session = FindAnyObjectByType<TomorrowsCrime.Procedural.Core.GameSessionManager>();
             if (session != null)
@@ -225,12 +224,15 @@ namespace TomorrowsCrime.UI.Modals
                 SimulationManager.Instance.IsPaused = false;
             }
             UIManager.Instance?.SetState(UIState.InGameHUD);
-            Cursor.lockState = CursorLockMode.Locked;
-            Cursor.visible = false;
-            UIManager.Instance?.ShowToast(
-                LocalizationManager.Pick("NEW CASE BEGUN", "پرونده جدید آغاز شد"),
-                LocalizationManager.Pick("A fresh investigation has commenced at Meridian House.", "پرونده جنایی تازه‌ای در هتل مریدین آغاز شد."),
-                UITheme.BrassHighlight);
+            if (!TomorrowsCrime.UI.Intro.StoryIntroVideoController.IsPlayingIntro)
+            {
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+                UIManager.Instance?.ShowToast(
+                    LocalizationManager.Pick("NEW CASE BEGUN", "پرونده جدید آغاز شد"),
+                    LocalizationManager.Pick("A fresh investigation has commenced at Meridian House.", "پرونده جنایی تازه‌ای در هتل مریدین آغاز شد."),
+                    UITheme.BrassHighlight);
+            }
         }
 
         private void ReturnToMainMenu()

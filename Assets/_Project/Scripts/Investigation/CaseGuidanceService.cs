@@ -2,11 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using TomorrowsCrime.Core;
 using TomorrowsCrime.Localization;
 using TomorrowsCrime.Procedural.Core;
 using TomorrowsCrime.Procedural.Hotel;
 using TomorrowsCrime.Procedural.Mystery;
+using TomorrowsCrime.Procedural.Objects;
 using TomorrowsCrime.Settings;
 using TomorrowsCrime.World;
 
@@ -52,19 +54,30 @@ namespace TomorrowsCrime.Investigation
         private static readonly string[] WeaponKeywords = { "poison", "vial", "cyanide", "cleaver", "candlestick", "wrench", "weapon", "blade", "blunt" };
         private static readonly string[] AccessMotiveKeywords = { "key", "letter", "note", "blackmail", "register", "will", "document", "ledger", "invoice", "patent", "jewel", "motive" };
 
+        private static bool IsPrepopulatedBaselineEvidence(string evidenceId)
+        {
+            return string.Equals(evidenceId, "evidence_police_dispatch", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(evidenceId, "evidence_initial_forensics", StringComparison.OrdinalIgnoreCase);
+        }
+
         public static CluedoProgressSnapshot EvaluateProgress()
         {
             var knowledge = InvestigationKnowledgeService.Instance;
-            var evidence = knowledge != null ? knowledge.GetAllDiscoveredEvidence() : Array.Empty<DiscoveredEvidenceRecord>();
+            var allEvidence = knowledge != null ? knowledge.GetAllDiscoveredEvidence() : Array.Empty<DiscoveredEvidenceRecord>();
+            var playerEvidence = allEvidence.Where(e => e?.Definition != null && !IsPrepopulatedBaselineEvidence(e.Definition.EvidenceId)).ToList();
             var observations = knowledge != null ? knowledge.GetAllObservations() : Array.Empty<PlayerObservationEntry>();
 
-            bool hasScene = evidence.Count > 0 || observations.Any(o =>
+            bool hasScene = playerEvidence.Count > 0 || observations.Any(o =>
+                !string.Equals(o.ObservationId, "obs_crime_scene_arrival", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(o.SourceOrSubject, "Detective Arrival", StringComparison.OrdinalIgnoreCase) &&
                 !string.IsNullOrEmpty(o.ContextSummary) &&
                 (o.ContextSummary.IndexOf("Police", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                 o.ContextSummary.IndexOf("Forensic", StringComparison.OrdinalIgnoreCase) >= 0));
+                 o.ContextSummary.IndexOf("Forensic", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                 o.ContextSummary.IndexOf("Victim", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                 o.ContextSummary.IndexOf("Body", StringComparison.OrdinalIgnoreCase) >= 0));
 
-            bool hasWeapon = evidence.Any(e => MatchesAny(e.Definition, WeaponKeywords));
-            bool hasAccessOrMotive = evidence.Any(e => MatchesAny(e.Definition, AccessMotiveKeywords));
+            bool hasWeapon = playerEvidence.Any(e => MatchesAny(e.Definition, WeaponKeywords));
+            bool hasAccessOrMotive = playerEvidence.Any(e => MatchesAny(e.Definition, AccessMotiveKeywords));
 
             // Also count holding the required access key in WorldStateManager
             var gt = CaseAccusationService.Instance != null ? CaseAccusationService.Instance.CurrentGroundTruth : null;
@@ -84,7 +97,8 @@ namespace TomorrowsCrime.Investigation
                 string src = obs.SourceOrSubject;
                 if (src.IndexOf("Inspector Vance", StringComparison.OrdinalIgnoreCase) >= 0 ||
                     src.IndexOf("Officer ", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    src.IndexOf("Arthur", StringComparison.OrdinalIgnoreCase) >= 0)
+                    src.IndexOf("Arthur", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    src.IndexOf("Detective Arrival", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
                     continue;
                 }
@@ -129,7 +143,7 @@ namespace TomorrowsCrime.Investigation
 
             return new CluedoProgressSnapshot(
                 hasScene, hasWeapon, hasAccessOrMotive, hasAlibis,
-                questionedCount, evidence.Count, nextShort);
+                questionedCount, playerEvidence.Count, nextShort);
         }
 
         /// <summary>
@@ -190,16 +204,16 @@ namespace TomorrowsCrime.Investigation
             // Look for an undiscovered mandatory clue link (Weapon / Motive / Access Key) and describe ONLY its floor & wing
             if (gt.RequiredEvidenceLinks != null)
             {
+                var catalog = RoomObjectPlacer.GetCatalog();
                 foreach (var link in gt.RequiredEvidenceLinks)
                 {
                     if (link == null || string.IsNullOrEmpty(link.EvidenceId)) continue;
-                    bool discovered = knowledge != null && knowledge.HasDiscoveredEvidence(link.EvidenceId);
+                    bool discovered = IsClueLinkDiscovered(link, knowledge, catalog);
                     if (discovered) continue;
 
                     string areaHint = DescribeFloorAndWing(link.TargetRoomId);
                     if (LocalizationManager.IsPersian)
                     {
-                        string areaFa = LocalizationManager.TranslateDynamicTerms(areaHint);
                         string catFa = link.ClueType switch
                         {
                             "PhysicalWeapon" => "سرنخی مربوط به سلاح قتل",
@@ -208,7 +222,7 @@ namespace TomorrowsCrime.Investigation
                             _ => "یک مدرک فیزیکی بررسی‌نشده"
                         };
                         return SanitizeNeverLeakCulprit(
-                            $"بی‌آنکه جلوتر از استنتاج شما بروم رئیس، یادداشت‌های گشت من نشان می‌دهد {catFa} جایی در {areaFa} قرار دارد. میزها و کشوها را با دقت بگردید.",
+                            $"بی‌آنکه جلوتر از استنتاج شما بروم رئیس، یادداشت‌های گشت من نشان می‌دهد {catFa} جایی در {areaHint} قرار دارد. میزها و کشوها را با دقت بگردید.",
                             gt);
                     }
 
@@ -334,46 +348,48 @@ namespace TomorrowsCrime.Investigation
             string n = (clue.DisplayName ?? "").ToLowerInvariant();
             string id = (clue.EvidenceId ?? "").ToLowerInvariant();
 
+            var gt = CaseAccusationService.Instance != null ? CaseAccusationService.Instance.CurrentGroundTruth : null;
+
             if (n.Contains("poison") || n.Contains("vial") || n.Contains("cyanide") || id.Contains("poison"))
             {
-                return LocalizationManager.Pick(
+                return SanitizeNeverLeakCulprit(LocalizationManager.Pick(
                     "Concentrated alkaloid poison isn't something a casual traveler carries, Chief. Think about who has medical training, access to private drinks, or a reason to poison quietly without a struggle.",
-                    "سم آلکالوئید غلیظ چیزی نیست که هر مسافری همراه داشته باشد رئیس. فکر کنید چه کسی دانش پزشکی دارد، به نوشیدنی‌ها دسترسی دارد یا می‌خواسته بی‌سرصدا و بدون درگیری قتل را انجام دهد.");
+                    "سم آلکالوئید غلیظ چیزی نیست که هر مسافری همراه داشته باشد رئیس. فکر کنید چه کسی دانش پزشکی دارد، به نوشیدنی‌ها دسترسی دارد یا می‌خواسته بی‌سرصدا و بدون درگیری قتل را انجام دهد."), gt);
             }
             if (n.Contains("cleaver") || id.Contains("cleaver"))
             {
-                return LocalizationManager.Pick(
-                    "A heavy butcher's cleaver points straight toward the hotel kitchen and service corridors, Chief. Confront Chef Marcel and ask who was lurking near the scullery around midnight.",
-                    "ساطور سنگین قصابی مستقیماً به آشپزخانه و راهروهای سرویس اشاره دارد رئیس. با سرآشپز مارسل روبه‌رو شوید و بپرسید نیمه‌شب چه کسی اطراف شست‌وشوخانه پرسه می‌زده.");
+                return SanitizeNeverLeakCulprit(LocalizationManager.Pick(
+                    "A heavy butcher's cleaver points straight toward the hotel kitchen and service corridors, Chief. Speak with the kitchen staff and ask who was lurking near the scullery around midnight.",
+                    "ساطور سنگین قصابی مستقیماً به آشپزخانه و راهروهای سرویس اشاره دارد رئیس. با کارکنان آشپزخانه صحبت کنید و بپرسید نیمه‌شب چه کسی اطراف شست‌وشوخانه پرسه می‌زده."), gt);
             }
             if (n.Contains("candlestick") || id.Contains("candlestick"))
             {
-                return LocalizationManager.Pick(
+                return SanitizeNeverLeakCulprit(LocalizationManager.Pick(
                     "A solid Georgian brass candlestick from the dining rooms — a weapon of opportunity or sudden rage. Check who visited the dining hall or upper suites late tonight.",
-                    "شمعدان برنجی سنگین تالار غذاخوری... سلاحی دم‌دستی یا نشانه خشمی ناگهانی! بررسی کنید چه کسی دیروقت به تالار غذاخوری یا سوئیت‌های بالا سر زده.");
+                    "شمعدان برنجی سنگین تالار غذاخوری... سلاحی دم‌دستی یا نشانه خشمی ناگهانی! بررسی کنید چه کسی دیروقت به تالار غذاخوری یا سوئیت‌های بالا سر زده."), gt);
             }
             if (n.Contains("wrench") || id.Contains("wrench"))
             {
-                return LocalizationManager.Pick(
-                    "A heavy engineer's pipe wrench from the boiler workshop, Chief. Either Otto knows who broke into his tool locker, or someone used the service lift to carry it upstairs unnoticed.",
-                    "آچار لوله سنگین کارگاه موتورخانه است رئیس. یا اتو می‌داند چه کسی درِ کمد ابزارش را شکسته، یا کسی آن را بی‌صدا با آسانسور سرویس به طبقات بالا برده است.");
+                return SanitizeNeverLeakCulprit(LocalizationManager.Pick(
+                    "A heavy engineer's pipe wrench from the boiler workshop, Chief. Either the engineering staff know who broke into the tool locker, or someone used the service lift to carry it upstairs unnoticed.",
+                    "آچار لوله سنگین کارگاه موتورخانه است رئیس. یا بخش تأسیسات می‌داند چه کسی درِ کمد ابزار را شکسته، یا کسی آن را بی‌صدا با آسانسور سرویس به طبقات بالا برده است."), gt);
             }
             if (n.Contains("key") || id.Contains("key"))
             {
-                return LocalizationManager.Pick(
+                return SanitizeNeverLeakCulprit(LocalizationManager.Pick(
                     "A hotel keycard changes everything, Chief — the killer didn't force the lock. Press Reception and Housekeeping on who had access to the key cabinet before midnight.",
-                    "کارت کلید هتل همه چیز را عوض می‌کند رئیس؛ قاتل قفل را نشکسته است! از بخش پذیرش و خانه‌داری بپرسید پیش از نیمه‌شب چه کسی به کمد کلیدها دسترسی داشته.");
+                    "کارت کلید هتل همه چیز را عوض می‌کند رئیس؛ قاتل قفل را نشکسته است! از بخش پذیرش و خانه‌داری بپرسید پیش از نیمه‌شب چه کسی به کمد کلیدها دسترسی داشته."), gt);
             }
             if (n.Contains("letter") || n.Contains("note") || n.Contains("blackmail") || n.Contains("register") || n.Contains("will") || id.Contains("letter"))
             {
-                return LocalizationManager.Pick(
+                return SanitizeNeverLeakCulprit(LocalizationManager.Pick(
                     "Follow the money and the secrets, Chief! A document like this establishes real motive. Confront whoever is tied to those papers and watch how quickly their calm mask cracks.",
-                    "رد پول و رازها را بگیرید رئیس! چنین سندی انگیزه واقعی را ثابت می‌کند. هرکس به این اوراق ربط دارد را با آن روبه‌رو کنید و ببینید نقاب آرامشش چطور می‌شکند.");
+                    "رد پول و رازها را بگیرید رئیس! چنین سندی انگیزه واقعی را ثابت می‌کند. هرکس به این اوراق ربط دارد را با آن روبه‌رو کنید و ببینید نقاب آرامشش چطور می‌شکند."), gt);
             }
 
-            return LocalizationManager.Pick(
+            return SanitizeNeverLeakCulprit(LocalizationManager.Pick(
                 "That's a strong piece of physical evidence, Chief. Try presenting it during suspect interviews — guilty parties almost always slip up when you put hard proof under their nose.",
-                "این مدرک فیزیکی بسیار محکمی است رئیس. هنگام بازجویی جلوی مظنونان رو کنید؛ قاتل واقعی وقتی مدرک قطعی می‌بیند تقریباً همیشه سوتی می‌دهد.");
+                "این مدرک فیزیکی بسیار محکمی است رئیس. هنگام بازجویی جلوی مظنونان رو کنید؛ قاتل واقعی وقتی مدرک قطعی می‌بیند تقریباً همیشه سوتی می‌دهد."), gt);
         }
 
         public static string GetFieldManualTip()
@@ -482,20 +498,55 @@ namespace TomorrowsCrime.Investigation
             return false;
         }
 
+        private static bool IsClueLinkDiscovered(
+            EvidenceClueLink link,
+            InvestigationKnowledgeService knowledge,
+            List<ObjectDefinition> catalog)
+        {
+            if (link == null) return true;
+
+            if (knowledge != null && !string.IsNullOrEmpty(link.EvidenceId) && knowledge.HasDiscoveredEvidence(link.EvidenceId))
+            {
+                return true;
+            }
+
+            if (!string.IsNullOrEmpty(link.AssociatedObjectId))
+            {
+                if (catalog != null && knowledge != null)
+                {
+                    var objDef = catalog.Find(o => string.Equals(o.ObjectId, link.AssociatedObjectId, StringComparison.OrdinalIgnoreCase));
+                    if (objDef != null && !string.IsNullOrEmpty(objDef.LinkedEvidenceId) && knowledge.HasDiscoveredEvidence(objDef.LinkedEvidenceId))
+                    {
+                        return true;
+                    }
+                }
+
+                if (string.Equals(link.ClueType, "AccessKey", StringComparison.OrdinalIgnoreCase) &&
+                    WorldStateManager.Instance != null &&
+                    WorldStateManager.Instance.Registry.TryGetState<PropLocationState>(link.AssociatedObjectId, out var keyState) &&
+                    keyState == PropLocationState.HeldByPlayer)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private static string SanitizeNeverLeakCulprit(string hint, MysteryGroundTruth gt)
         {
             if (string.IsNullOrEmpty(hint) || gt == null || string.IsNullOrEmpty(gt.CulpritName)) return hint;
             string replacement = LocalizationManager.Pick("the prime suspect", "مظنون اصلی");
             if (hint.IndexOf(gt.CulpritName, StringComparison.OrdinalIgnoreCase) >= 0)
             {
-                hint = hint.Replace(gt.CulpritName, replacement);
+                hint = Regex.Replace(hint, Regex.Escape(gt.CulpritName), replacement, RegexOptions.IgnoreCase);
             }
             if (LocalizationManager.IsPersian)
             {
                 string faCulprit = LocalizationManager.TranslateProperName(gt.CulpritName);
                 if (!string.IsNullOrEmpty(faCulprit) && hint.IndexOf(faCulprit, StringComparison.OrdinalIgnoreCase) >= 0)
                 {
-                    hint = hint.Replace(faCulprit, replacement);
+                    hint = Regex.Replace(hint, Regex.Escape(faCulprit), replacement, RegexOptions.IgnoreCase);
                 }
             }
             return hint;

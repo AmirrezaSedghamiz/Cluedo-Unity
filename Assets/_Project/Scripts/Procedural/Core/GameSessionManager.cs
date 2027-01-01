@@ -243,12 +243,9 @@ namespace TomorrowsCrime.Procedural.Core
                 SimulationManager.Instance.IsPaused = false;
             }
 
-            if (playFanfare)
+            if (playFanfare && !StoryIntroVideoController.IsPlayingIntro)
             {
-                if (!StoryIntroVideoController.IsPlayingIntro)
-                {
-                    AudioManager.Instance?.PlayEvidenceDiscovery();
-                }
+                AudioManager.Instance?.PlayEvidenceDiscovery();
                 UIManager.Instance?.ShowToast(
                     TomorrowsCrime.Localization.LocalizationManager.Pick("NEW CASE INITIATED", "پرونده جدید آغاز شد"),
                     TomorrowsCrime.Localization.LocalizationManager.Pick(
@@ -269,7 +266,7 @@ namespace TomorrowsCrime.Procedural.Core
             var capturedTruth = _currentInvestigation.GroundTruth;
             Vector3 capturedBodyPos = capturedTruth.CrimeSceneBodyPosition;
 
-            if (!StoryIntroVideoController.HasPlayedSessionIntro)
+            if (StoryIntroVideoController.ShouldPlaySessionIntro())
             {
                 StoryIntroVideoController.PlayStoryIntro(() =>
                 {

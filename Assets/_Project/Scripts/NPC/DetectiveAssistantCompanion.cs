@@ -40,6 +40,7 @@ namespace TomorrowsCrime.NPC
         private float _doorCacheRefreshTimer;
 
         public bool IsFollowing => _isFollowing;
+        public bool ControlsNpcMovement => true;
 
         private void Awake()
         {
@@ -82,6 +83,7 @@ namespace TomorrowsCrime.NPC
         private void Update()
         {
             if (_fieldHintCooldown > 0f) _fieldHintCooldown -= Time.unscaledDeltaTime;
+            if (_doorCacheRefreshTimer > 0f) _doorCacheRefreshTimer -= Time.deltaTime;
 
             LocatePlayer();
             HandleQuickFieldHintHotkey();
@@ -100,7 +102,10 @@ namespace TomorrowsCrime.NPC
         {
             if (_fieldHintCooldown > 0f) return;
             if (_playerController != null && _playerController.IsInputBlocked) return;
-            if (UIManager.Instance != null && UIManager.Instance.IsModalOpen) return;
+            if (UIManager.Instance != null && (UIManager.Instance.IsModalOpen || UIManager.Instance.IsTypingInField)) return;
+            if (UIManager.IsWorldRenderingSuppressed) return;
+            if (TomorrowsCrime.UI.Intro.StoryIntroVideoController.IsPlayingIntro ||
+                TomorrowsCrime.Player.CrimeSceneCinematicIntro.IsAnyPlaying) return;
 
             if (InputBindings.GetKeyDown(ControlAction.AskArthur))
             {
@@ -197,7 +202,6 @@ namespace TomorrowsCrime.NPC
 
         private Vector3 PushClearOfDoorways(Vector3 candidate, Vector3 fallbackDir)
         {
-            _doorCacheRefreshTimer -= Time.deltaTime;
             if (_cachedDoors == null || _doorCacheRefreshTimer <= 0f)
             {
                 RefreshDoorCache();

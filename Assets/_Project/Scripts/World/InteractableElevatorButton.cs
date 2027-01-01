@@ -202,5 +202,15 @@ namespace TomorrowsCrime.World
             }
             _pressAnimTimer = 0.22f;
         }
+
+        private void OnDestroy()
+        {
+            if (_runtimeMat != null)
+            {
+                if (Application.isPlaying) Destroy(_runtimeMat);
+                else DestroyImmediate(_runtimeMat);
+                _runtimeMat = null;
+            }
+        }
     }
 }

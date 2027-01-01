@@ -21,6 +21,7 @@ namespace TomorrowsCrime.World
 
         private RenderTexture _mirrorRT;
         private Camera _mirrorCam;
+        private Camera _mainCam;
         private Renderer _liveQuadRenderer;
         private Material _mirrorMat;
         private float _updateTimer;
@@ -119,7 +120,8 @@ namespace TomorrowsCrime.World
             if (TomorrowsCrime.UI.Core.UIManager.IsWorldRenderingSuppressed ||
                 TomorrowsCrime.UI.Intro.StoryIntroVideoController.IsPlayingIntro) return;
 
-            Camera mainCam = Camera.main;
+            if (_mainCam == null) _mainCam = Camera.main;
+            Camera mainCam = _mainCam;
             if (mainCam == null) return;
 
             if (Mathf.Abs(mainCam.transform.position.y - transform.position.y) > 2.8f) return;

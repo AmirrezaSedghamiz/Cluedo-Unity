@@ -101,8 +101,9 @@ namespace TomorrowsCrime.Settings
             }
             AudioListener.volume = MasterVolume;
             TomorrowsCrime.Audio.NPCTextToSpeechService.VoiceVolume = VoiceVolume;
-            if (GraphicsQuality < QualitySettings.names.Length)
+            if (QualitySettings.names.Length > 0)
             {
+                GraphicsQuality = Mathf.Clamp(GraphicsQuality, 0, QualitySettings.names.Length - 1);
                 QualitySettings.SetQualityLevel(GraphicsQuality, true);
             }
             if (Screen.fullScreen != IsFullscreen)

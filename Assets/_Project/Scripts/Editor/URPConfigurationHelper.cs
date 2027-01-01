@@ -55,12 +55,14 @@ namespace TomorrowsCrime.EditorTools
             GraphicsSettings.defaultRenderPipeline = urpAsset;
             QualitySettings.renderPipeline = urpAsset;
 
-            // Also configure all quality levels to use this pipeline asset
+            // Also configure all quality levels to use this pipeline asset (restoring active level)
+            int previousQualityLevel = QualitySettings.GetQualityLevel();
             for (int i = 0; i < QualitySettings.names.Length; i++)
             {
                 QualitySettings.SetQualityLevel(i, false);
                 QualitySettings.renderPipeline = urpAsset;
             }
+            QualitySettings.SetQualityLevel(previousQualityLevel, false);
 
             // 6. Create Cinematic Volume Profile
             SetupCinematicVolumeProfile();
@@ -108,7 +110,7 @@ namespace TomorrowsCrime.EditorTools
             if (settings != null)
             {
                 var ds = settings.FindPropertyRelative("Downsample");
-                if (ds != null) ds.boolValue = false;
+                if (ds != null) ds.boolValue = true;
                 var samples = settings.FindPropertyRelative("Samples");
                 if (samples != null) samples.intValue = 1; // Medium quality
                 var intensity = settings.FindPropertyRelative("Intensity");
@@ -137,28 +139,28 @@ namespace TomorrowsCrime.EditorTools
             if (propDepth != null) propDepth.boolValue = true;
 
             var propOpaque = so.FindProperty("m_RequireOpaqueTexture");
-            if (propOpaque != null) propOpaque.boolValue = true;
+            if (propOpaque != null) propOpaque.boolValue = false;
 
             // Anti-aliasing (4x MSAA)
             var propMSAA = so.FindProperty("m_MSAA");
             if (propMSAA != null) propMSAA.intValue = 4;
 
-            // Main Light Shadows: 4096 resolution, Soft Shadows
+            // Main Light Shadows: 2048 resolution, Soft Shadows
             var propMainLightShadows = so.FindProperty("m_MainLightShadowsSupported");
             if (propMainLightShadows != null) propMainLightShadows.boolValue = true;
 
             var propMainLightShadowRes = so.FindProperty("m_MainLightShadowmapResolution");
-            if (propMainLightShadowRes != null) propMainLightShadowRes.intValue = 4096;
+            if (propMainLightShadowRes != null) propMainLightShadowRes.intValue = 2048;
 
             var propSoftShadows = so.FindProperty("m_SoftShadowsSupported");
             if (propSoftShadows != null) propSoftShadows.boolValue = true;
 
-            // Additional Lights Shadows (High resolution for crisp interior lamps & chandeliers)
+            // Additional Lights Shadows (Balanced crisp interior lamps & chandeliers)
             var propAdditionalLightShadows = so.FindProperty("m_AdditionalLightShadowsSupported");
             if (propAdditionalLightShadows != null) propAdditionalLightShadows.boolValue = true;
 
             var propAddShadowRes = so.FindProperty("m_AdditionalLightsShadowmapResolution");
-            if (propAddShadowRes != null) propAddShadowRes.intValue = 4096;
+            if (propAddShadowRes != null) propAddShadowRes.intValue = 2048;
 
             var propTierLow = so.FindProperty("m_AdditionalLightsShadowResolutionTierLow");
             if (propTierLow != null) propTierLow.intValue = 512;
@@ -171,18 +173,18 @@ namespace TomorrowsCrime.EditorTools
 
             // Shadow Distance & Cascades
             var propShadowDistance = so.FindProperty("m_ShadowDistance");
-            if (propShadowDistance != null) propShadowDistance.floatValue = 45f;
+            if (propShadowDistance != null) propShadowDistance.floatValue = 36f;
 
             var propShadowCascades = so.FindProperty("m_ShadowCascadeCount");
-            if (propShadowCascades != null) propShadowCascades.intValue = 4;
+            if (propShadowCascades != null) propShadowCascades.intValue = 3;
 
-            // Soft Shadow High Quality
+            // Soft Shadow Medium Quality
             var propSoftQuality = so.FindProperty("m_SoftShadowQuality");
-            if (propSoftQuality != null) propSoftQuality.intValue = 3; // High
+            if (propSoftQuality != null) propSoftQuality.intValue = 2; // Medium
 
             // Additional Lights Limit & Reflection Probes
             var propAddLimit = so.FindProperty("m_AdditionalLightsPerObjectLimit");
-            if (propAddLimit != null) propAddLimit.intValue = 8;
+            if (propAddLimit != null) propAddLimit.intValue = 6;
 
             var propReflBlending = so.FindProperty("m_ReflectionProbeBlending");
             if (propReflBlending != null) propReflBlending.boolValue = true;

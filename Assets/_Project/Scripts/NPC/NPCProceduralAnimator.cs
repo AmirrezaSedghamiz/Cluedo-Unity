@@ -71,6 +71,7 @@ namespace TomorrowsCrime.NPC
         private Transform _mustache;
 
         // SkinnedMeshRenderer & 9 Blender Facial BlendShape Indices
+        private float _playerLookupTimer;
         private SkinnedMeshRenderer _faceMesh;
         private int _bsOpenAA = -1;
         private int _bsWideEE = -1;
@@ -319,7 +320,11 @@ namespace TomorrowsCrime.NPC
             Transform parent = limb.parent;
             var pivot = new GameObject(pivotName).transform;
             pivot.SetParent(parent, false);
-            pivot.position = limb.position + offsetFromCenterToJoint;
+            Vector3 scaledLocalOffset = new Vector3(
+                offsetFromCenterToJoint.x * limb.localScale.x,
+                offsetFromCenterToJoint.y * limb.localScale.y,
+                offsetFromCenterToJoint.z * limb.localScale.z);
+            pivot.position = limb.TransformPoint(scaledLocalOffset);
             pivot.rotation = limb.rotation;
             limb.SetParent(pivot, true);
             return pivot;
@@ -979,7 +984,7 @@ namespace TomorrowsCrime.NPC
         {
             if (!NPCTextToSpeechService.IsSpeaking) return false;
             string activeId = NPCTextToSpeechService.ActiveSpeakerNpcId;
-            if (string.IsNullOrEmpty(activeId) || _controller == null) return true;
+            if (string.IsNullOrEmpty(activeId) || _controller == null) return false;
             return string.Equals(_controller.CharacterId, activeId, System.StringComparison.OrdinalIgnoreCase);
         }
 
@@ -991,6 +996,12 @@ namespace TomorrowsCrime.NPC
         private void EnsurePlayerRef()
         {
             if (_playerTransform != null) return;
+            if (_playerLookupTimer > 0f)
+            {
+                _playerLookupTimer -= Time.unscaledDeltaTime;
+                return;
+            }
+            _playerLookupTimer = 1.0f;
             var playerGo = GameObject.FindGameObjectWithTag("Player");
             if (playerGo != null)
             {

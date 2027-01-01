@@ -22,7 +22,12 @@ namespace TomorrowsCrime.EditorTools
 
         static ReconstructionAssetPostprocessor()
         {
-            EditorApplication.delayCall += EnsureReconstructedAssetsConfigured;
+            EditorApplication.delayCall += () =>
+            {
+                if (SessionState.GetBool("TC_ReconstructedAssetsChecked", false)) return;
+                SessionState.SetBool("TC_ReconstructedAssetsChecked", true);
+                EnsureReconstructedAssetsConfigured();
+            };
         }
 
         private void OnPreprocessTexture()
@@ -65,7 +70,12 @@ namespace TomorrowsCrime.EditorTools
             if (!importer.mipmapEnabled) { importer.mipmapEnabled = true; changed = true; }
             if (importer.filterMode != FilterMode.Trilinear) { importer.filterMode = FilterMode.Trilinear; changed = true; }
 
-            if (fileName.EndsWith("_Normal") || fileName.Contains("_Normal_"))
+            if (fileName.StartsWith("Tex_Blood_") || fileName.StartsWith("Tex_Poison_"))
+            {
+                var tType = fileName.EndsWith("_Normal") ? TextureImporterType.NormalMap : TextureImporterType.Default;
+                changed |= SetTexture(importer, tType, !fileName.EndsWith("_Normal"), 512, TextureWrapMode.Clamp, TextureImporterCompression.CompressedHQ);
+            }
+            else if (fileName.EndsWith("_Normal") || fileName.Contains("_Normal_"))
             {
                 changed |= SetTexture(importer, TextureImporterType.NormalMap, false, 2048, TextureWrapMode.Repeat, TextureImporterCompression.CompressedHQ);
             }
@@ -84,11 +94,6 @@ namespace TomorrowsCrime.EditorTools
             else if (fileName.StartsWith("Tex_Face_"))
             {
                 changed |= SetTexture(importer, TextureImporterType.Default, true, 2048, TextureWrapMode.Clamp, TextureImporterCompression.CompressedHQ);
-            }
-            else if (fileName.StartsWith("Tex_Blood_") || fileName.StartsWith("Tex_Poison_"))
-            {
-                var tType = fileName.EndsWith("_Normal") ? TextureImporterType.NormalMap : TextureImporterType.Default;
-                changed |= SetTexture(importer, tType, !fileName.EndsWith("_Normal"), 512, TextureWrapMode.Clamp, TextureImporterCompression.CompressedHQ);
             }
 
             return changed;

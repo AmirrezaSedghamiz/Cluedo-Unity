@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace TomorrowsCrime.Player
 {
@@ -123,10 +125,30 @@ namespace TomorrowsCrime.Player
 #endif
 
             var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-            if (coatMaterial == null) coatMaterial = new Material(shader) { color = new Color(0.12f, 0.16f, 0.24f) };
-            if (cuffMaterial == null) cuffMaterial = new Material(shader) { color = new Color(0.97f, 0.97f, 0.96f) };
-            if (skinMaterial == null) skinMaterial = new Material(shader) { color = new Color(0.88f, 0.74f, 0.65f) };
-            if (brassMaterial == null) brassMaterial = new Material(shader) { color = new Color(0.88f, 0.74f, 0.28f) };
+            if (coatMaterial == null)
+            {
+                coatMaterial = new Material(shader) { color = new Color(0.12f, 0.16f, 0.24f) };
+                if (coatMaterial.HasProperty("_Smoothness")) coatMaterial.SetFloat("_Smoothness", 0.22f);
+                _ownedRuntimeMaterials.Add(coatMaterial);
+            }
+            if (cuffMaterial == null)
+            {
+                cuffMaterial = new Material(shader) { color = new Color(0.97f, 0.97f, 0.96f) };
+                _ownedRuntimeMaterials.Add(cuffMaterial);
+            }
+            if (skinMaterial == null)
+            {
+                skinMaterial = new Material(shader) { color = new Color(0.88f, 0.74f, 0.65f) };
+                if (skinMaterial.HasProperty("_Smoothness")) skinMaterial.SetFloat("_Smoothness", 0.35f);
+                _ownedRuntimeMaterials.Add(skinMaterial);
+            }
+            if (brassMaterial == null)
+            {
+                brassMaterial = new Material(shader) { color = new Color(0.88f, 0.74f, 0.28f) };
+                if (brassMaterial.HasProperty("_Metallic")) brassMaterial.SetFloat("_Metallic", 0.85f);
+                if (brassMaterial.HasProperty("_Smoothness")) brassMaterial.SetFloat("_Smoothness", 0.72f);
+                _ownedRuntimeMaterials.Add(brassMaterial);
+            }
 
             _viewmodelRoot = new GameObject("Detective_Hands_Viewmodel");
             _viewmodelRoot.transform.SetParent(cameraTransform, false);
@@ -353,7 +375,17 @@ namespace TomorrowsCrime.Player
             glass.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             glass.transform.localScale = new Vector3(0.104f, 0.011f, 0.104f);
             DestroyCollider(glass);
-            var glassMat = new Material(shader) { color = new Color(0.84f, 0.92f, 0.96f, 0.42f) };
+            var glassMat = new Material(shader) { color = new Color(0.84f, 0.92f, 0.96f, 0.28f) };
+            if (glassMat.HasProperty("_Surface")) glassMat.SetFloat("_Surface", 1f);
+            if (glassMat.HasProperty("_Blend")) glassMat.SetFloat("_Blend", 0f);
+            glassMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            glassMat.SetOverrideTag("RenderType", "Transparent");
+            glassMat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+            glassMat.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+            glassMat.SetInt("_ZWrite", 0);
+            if (glassMat.HasProperty("_Smoothness")) glassMat.SetFloat("_Smoothness", 0.95f);
+            glassMat.renderQueue = 3000;
+            _ownedRuntimeMaterials.Add(glassMat);
             glass.GetComponent<Renderer>().sharedMaterial = glassMat;
 
             _magnifierRoot.SetActive(false);
@@ -431,7 +463,7 @@ namespace TomorrowsCrime.Player
 
             if (_flashlightSpot != null)
             {
-                float targetIntensity = _flashlightOn ? 7.2f : 0f;
+                float targetIntensity = _flashlightOn ? 28.0f : 0f;
                 _flashlightSpot.intensity = Mathf.Lerp(_flashlightSpot.intensity, targetIntensity, 1f - Mathf.Exp(-16f * dt));
                 _flashlightSpot.enabled = _flashlightSpot.intensity > 0.04f;
             }
@@ -581,9 +613,22 @@ namespace TomorrowsCrime.Player
             _viewmodelRoot.transform.localRotation = _currentViewmodelRot;
         }
 
+        private readonly List<Material> _ownedRuntimeMaterials = new();
+
         public void TriggerLandingImpact(float impactVelocity)
         {
             _landingDip = -Mathf.Clamp(Mathf.Abs(impactVelocity) * 0.012f, 0.03f, 0.09f);
+        }
+
+        private void OnDestroy()
+        {
+            for (int i = 0; i < _ownedRuntimeMaterials.Count; i++)
+            {
+                if (_ownedRuntimeMaterials[i] == null) continue;
+                if (Application.isPlaying) Destroy(_ownedRuntimeMaterials[i]);
+                else DestroyImmediate(_ownedRuntimeMaterials[i]);
+            }
+            _ownedRuntimeMaterials.Clear();
         }
     }
 }

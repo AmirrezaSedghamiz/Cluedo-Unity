@@ -145,6 +145,56 @@ namespace TomorrowsCrime.Audio
             {
                 _instance = null;
             }
+
+            DestroyProceduralClips();
+        }
+
+        private void DestroyProceduralClips()
+        {
+            DestroyClip(ref _clipFootstepWood);
+            DestroyClip(ref _clipFootstepSprint);
+            DestroyClip(ref _clipFootstepCarpet);
+            DestroyClip(ref _clipFootstepMarble);
+            DestroyClip(ref _clipFootstepMarbleSprint);
+            DestroyClip(ref _clipFootstepSlate);
+            DestroyClip(ref _clipFootstepSlateSprint);
+            DestroyClip(ref _clipNoirMusic);
+            DestroyClip(ref _clipClockTick);
+            DestroyClip(ref _clipClockTock);
+            DestroyClip(ref _clipBellChime);
+            DestroyClip(ref _clipPaperRustle);
+            DestroyClip(ref _clipEvidenceChime);
+            DestroyClip(ref _clipDoorCreak);
+            DestroyClip(ref _clipLockClick);
+            DestroyClip(ref _clipVictory);
+            DestroyClip(ref _clipDefeat);
+            DestroyClip(ref _clipLoopRewind);
+            DestroyClip(ref _clipFireplaceCrackle);
+            DestroyClip(ref _clipRainAmbience);
+            DestroyClip(ref _clipElevatorChime);
+            DestroyClip(ref _clipElevatorDoorSlide);
+            DestroyClip(ref _clipElevatorDoorOpen);
+            DestroyClip(ref _clipElevatorDoorClose);
+            DestroyClip(ref _clipElevatorButtonClick);
+            DestroyClip(ref _clipElevatorRelayClunk);
+            DestroyClip(ref _clipElevatorBrakeStop);
+            DestroyClip(ref _clipElevatorMotorHum);
+            DestroyClip(ref _clipDoorLatchClose);
+            DestroyClip(ref _clipLockedDoorRattle);
+            DestroyClip(ref _clipDoorKnock);
+            DestroyClip(ref _clipLampSwitch);
+            DestroyClip(ref _clipDrawerOpen);
+            DestroyClip(ref _clipDrawerClose);
+            DestroyClip(ref _clipServiceBell);
+            DestroyClip(ref _clipFlashlightClick);
+            DestroyClip(ref _clipPocketWatchOpen);
+        }
+
+        private static void DestroyClip(ref AudioClip clip)
+        {
+            if (clip == null) return;
+            Destroy(clip);
+            clip = null;
         }
 
         private void EnsureAudioSources()

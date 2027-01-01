@@ -74,9 +74,40 @@ namespace TomorrowsCrime.Player
         private Vector3 _cameraPunchVelocity;
 
         // Seated & Detective Tool State
-        private bool _isSeated;
+        private enum SeatState
+        {
+            Standing,
+            SittingDown,
+            Seated,
+            StandingUp
+        }
+
+        private const float SitDownDuration = 0.32f;
+        private const float StandUpDuration = 0.26f;
+        private const float SeatExitGraceSeconds = 0.42f;
+
+        private SeatState _seatState = SeatState.Standing;
+        private TomorrowsCrime.World.InteractableSeat _activeSeat;
+        private Vector3 _seatOriginPos;
+        private Vector3 _seatLocalPos;
         private Vector3 _seatTargetPos;
         private Vector3 _standReturnPos;
+        private Vector3 _seatEnterStartPos;
+        private Quaternion _seatEnterStartRot;
+        private float _seatEnterStartPitch;
+        private float _seatEnterTargetPitch;
+        private float _seatEnterStartEyeHeight;
+        private Vector3 _seatBaseForward = Vector3.forward;
+        private float _seatedYawOffset;
+        private float _seatedYawLimit = 105f;
+        private float _seatedEyeHeight = 0.78f;
+        private Vector3 _standStartPos;
+        private Vector3 _standTargetPos;
+        private float _standStartEyeHeight;
+        private float _seatTransitionT;
+        private int _seatEnteredFrame;
+        private float _seatStandGraceTimer;
+        private bool _seatMoveKeysReleased;
         private string _seatedSurfaceName;
         private bool _isFlashlightOn;
         private bool _isMagnifying;
@@ -87,7 +118,8 @@ namespace TomorrowsCrime.Player
         public string CurrentRoomName { get; private set; } = "Meridian House • Grand Lobby";
 
         public bool IsCrouching => _isCrouching;
-        public bool IsSeated => _isSeated;
+        public bool IsSeated => _seatState == SeatState.SittingDown || _seatState == SeatState.Seated;
+        public bool IsSeatTransitioning => _seatState == SeatState.SittingDown || _seatState == SeatState.StandingUp;
         public string SeatedSurfaceName => _seatedSurfaceName;
         public bool IsFlashlightOn => _isFlashlightOn;
         public bool IsMagnifying => _isMagnifying;
@@ -102,7 +134,7 @@ namespace TomorrowsCrime.Player
             _characterController = GetComponent<CharacterController>();
 
             // Ensure safe spawn elevation inside Grand Lobby
-            if (transform.position.y < 0.1f || transform.position.z < -6.0f)
+            if (transform.position.y < -0.5f)
             {
                 transform.position = new Vector3(0f, 0.15f, -2.0f);
             }
@@ -157,6 +189,7 @@ namespace TomorrowsCrime.Player
 
         public void SetSpawnPose(Vector3 position, Quaternion rotation)
         {
+            ForceStandUpImmediate();
             if (_characterController == null) _characterController = GetComponent<CharacterController>();
             if (_characterController != null) _characterController.enabled = false;
             transform.position = position;
@@ -171,6 +204,7 @@ namespace TomorrowsCrime.Player
                 cameraTransform.localRotation = Quaternion.Euler(_cameraPitch, 0f, 0f);
             }
             if (_characterController != null) _characterController.enabled = true;
+            Physics.SyncTransforms();
         }
 
         public void SetInputBlocked(bool blocked)
@@ -193,10 +227,12 @@ namespace TomorrowsCrime.Player
             // Void Fall Safety Guard: Prevent player from ever falling through the floor into the void
             if (transform.position.y < -1.0f)
             {
+                ForceStandUpImmediate();
                 _characterController.enabled = false;
                 transform.position = new Vector3(_spawnPosition.x, 0.15f, _spawnPosition.z);
                 _verticalVelocity = 0f;
                 _characterController.enabled = true;
+                Physics.SyncTransforms();
             }
 
             if (IsInputBlocked)
@@ -211,7 +247,7 @@ namespace TomorrowsCrime.Player
 
             HandleDetectiveTools();
             HandleMouseLook();
-            if (_isSeated)
+            if (_seatState != SeatState.Standing)
             {
                 HandleSeatedState();
             }
@@ -233,47 +269,182 @@ namespace TomorrowsCrime.Player
 
         public void SitOn(Vector3 seatWorldPos, Quaternion seatRotation, Vector3 standReturnWorldPos, string surfaceName)
         {
-            if (_isSeated) return;
-            _isSeated = true;
-            _isCrouching = false;
+            SitOn(null, seatWorldPos, seatRotation, standReturnWorldPos, surfaceName, 0.78f, 105f);
+        }
+
+        public void SitOn(TomorrowsCrime.World.InteractableSeat seat, Vector3 seatWorldPos, Quaternion seatRotation,
+            Vector3 standReturnWorldPos, string surfaceName, float eyeOffsetAboveSeat, float yawLimit)
+        {
+            if (_seatState != SeatState.Standing) return;
+            if (_characterController == null) _characterController = GetComponent<CharacterController>();
+
+            _activeSeat = seat;
+            _seatOriginPos = transform.position;
+            _seatLocalPos = seat != null ? seat.transform.InverseTransformPoint(seatWorldPos) : Vector3.zero;
             _seatTargetPos = seatWorldPos;
             _standReturnPos = standReturnWorldPos;
             _seatedSurfaceName = surfaceName;
+            _seatedEyeHeight = Mathf.Clamp(eyeOffsetAboveSeat, 0.45f, 1.15f);
+            _seatedYawLimit = Mathf.Clamp(yawLimit, 30f, 180f);
+
+            _seatEnterStartPos = transform.position;
+            _seatEnterStartRot = transform.rotation;
+            _seatEnterStartPitch = _cameraPitch;
+            _seatEnterTargetPitch = Mathf.Clamp(_cameraPitch, -12f, 12f);
+            _seatEnterStartEyeHeight = _currentEyeHeight > 0.1f ? _currentEyeHeight : standingEyeHeight;
+
+            Vector3 fwd = seatRotation * Vector3.forward;
+            fwd.y = 0f;
+            if (fwd.sqrMagnitude < 0.001f)
+            {
+                fwd = transform.forward;
+                fwd.y = 0f;
+            }
+            _seatBaseForward = fwd.sqrMagnitude > 0.001f ? fwd.normalized : Vector3.forward;
+            _seatedYawOffset = 0f;
+
+            _seatState = SeatState.SittingDown;
+            _seatTransitionT = 0f;
+            _seatEnteredFrame = Time.frameCount;
+            _seatStandGraceTimer = SeatExitGraceSeconds;
+            _seatMoveKeysReleased = false;
+            _isCrouching = false;
             _currentPlanarVelocity = Vector3.zero;
             _verticalVelocity = 0f;
 
-            // Face cleanly outward from the chair/sofa
-            Vector3 fwd = seatRotation * Vector3.forward;
-            fwd.y = 0f;
-            if (fwd.sqrMagnitude > 0.01f)
-            {
-                transform.rotation = Quaternion.LookRotation(fwd.normalized, Vector3.up);
-            }
-
             if (_characterController != null) _characterController.enabled = false;
             AudioManager.Instance?.PlayFootstep(false, FootstepSurface.Carpet);
-            TriggerCameraNudge(new Vector3(2.2f, 0f, 0f));
+            TriggerCameraNudge(new Vector3(1.6f, 0f, 0f));
         }
 
         public void StandUp()
         {
-            if (!_isSeated) return;
-            _isSeated = false;
+            if (_seatState != SeatState.SittingDown && _seatState != SeatState.Seated) return;
+
+            Vector3 resolvedStand = _standReturnPos;
+            if (_activeSeat != null)
+            {
+                _activeSeat.TryFindSafeStandPosition(transform, _seatLocalPos, _seatOriginPos, out resolvedStand);
+            }
+            else if (!TomorrowsCrime.World.InteractableSeat.IsStandingSpotClear(resolvedStand, transform, out float floorY))
+            {
+                resolvedStand = _seatOriginPos;
+            }
+            else
+            {
+                resolvedStand.y = floorY + 0.02f;
+            }
+
+            _standStartPos = transform.position;
+            _standTargetPos = resolvedStand;
+            _standStartEyeHeight = _currentEyeHeight;
+            _seatTransitionT = 0f;
+            _seatState = SeatState.StandingUp;
+            TriggerCameraNudge(new Vector3(-1.4f, 0f, 0f));
+        }
+
+        public void ForceStandUpImmediate()
+        {
+            if (_seatState == SeatState.Standing && _activeSeat == null && _seatedSurfaceName == null) return;
+            _seatState = SeatState.Standing;
+            _activeSeat = null;
             _seatedSurfaceName = null;
-            transform.position = _standReturnPos;
+            _seatedYawOffset = 0f;
+            _seatTransitionT = 0f;
+            _seatStandGraceTimer = 0f;
+            _seatMoveKeysReleased = false;
+            _currentEyeHeight = standingEyeHeight;
+            if (cameraTransform != null)
+            {
+                cameraTransform.localPosition = new Vector3(0f, standingEyeHeight, 0f);
+            }
+            if (_characterController == null) _characterController = GetComponent<CharacterController>();
             if (_characterController != null) _characterController.enabled = true;
-            AudioManager.Instance?.PlayFootstep(false, DetectFloorSurface());
-            TriggerCameraNudge(new Vector3(-1.8f, 0f, 0f));
+            Physics.SyncTransforms();
         }
 
         private void HandleSeatedState()
         {
-            transform.position = Vector3.Lerp(transform.position, _seatTargetPos, ExpDamp(9f));
-            _currentEyeHeight = Mathf.Lerp(_currentEyeHeight, 0.88f, ExpDamp(9f));
+            if (_seatState == SeatState.SittingDown)
+            {
+                _seatTransitionT = Mathf.Clamp01(_seatTransitionT + Time.deltaTime / SitDownDuration);
+                float s = _seatTransitionT * _seatTransitionT * (3f - 2f * _seatTransitionT);
+                Vector3 pos = Vector3.Lerp(_seatEnterStartPos, _seatTargetPos, s);
+                pos.y += Mathf.Sin(s * Mathf.PI) * 0.08f; // Natural small hip arc over cushion/lip
+                transform.position = pos;
+                transform.rotation = Quaternion.Slerp(_seatEnterStartRot, Quaternion.LookRotation(_seatBaseForward, Vector3.up), s);
+                _cameraPitch = Mathf.Lerp(_seatEnterStartPitch, _seatEnterTargetPitch, s);
+                _currentEyeHeight = Mathf.Lerp(_seatEnterStartEyeHeight, _seatedEyeHeight, s);
+
+                if (cameraTransform != null)
+                {
+                    cameraTransform.localPosition = new Vector3(0f, _currentEyeHeight, 0f);
+                    cameraTransform.localRotation = Quaternion.Euler(_cameraPitch + _cameraPunchEuler.x, _cameraPunchEuler.y, _cameraPunchEuler.z);
+                }
+                if (_playerCamera != null)
+                {
+                    float targetFov = _isMagnifying ? 38.0f : _baseFov;
+                    _playerCamera.fieldOfView = Mathf.Lerp(_playerCamera.fieldOfView, targetFov, ExpDamp(8f));
+                }
+                _viewmodelAnimator?.UpdateViewmodel(true, false, false, false, 0f, 0f);
+
+                if (_seatTransitionT >= 1f)
+                {
+                    _seatState = SeatState.Seated;
+                    _seatStandGraceTimer = Mathf.Max(_seatStandGraceTimer, 0.16f);
+                }
+                return;
+            }
+
+            if (_seatState == SeatState.StandingUp)
+            {
+                _seatTransitionT = Mathf.Clamp01(_seatTransitionT + Time.deltaTime / StandUpDuration);
+                float s = _seatTransitionT * _seatTransitionT * (3f - 2f * _seatTransitionT);
+                transform.position = Vector3.Lerp(_standStartPos, _standTargetPos, s);
+                _currentEyeHeight = Mathf.Lerp(_standStartEyeHeight, standingEyeHeight, s);
+                if (cameraTransform != null)
+                {
+                    cameraTransform.localPosition = new Vector3(0f, _currentEyeHeight, 0f);
+                }
+                _viewmodelAnimator?.UpdateViewmodel(true, false, false, false, _lastMouseX, _lastMouseY);
+
+                if (_seatTransitionT >= 1f)
+                {
+                    transform.position = _standTargetPos;
+                    _currentEyeHeight = standingEyeHeight;
+                    if (cameraTransform != null)
+                    {
+                        cameraTransform.localPosition = new Vector3(0f, standingEyeHeight, 0f);
+                    }
+                    _seatState = SeatState.Standing;
+                    _activeSeat = null;
+                    _seatedSurfaceName = null;
+                    _seatedYawOffset = 0f;
+                    _lastPosition = transform.position;
+                    if (_characterController != null) _characterController.enabled = true;
+                    Physics.SyncTransforms();
+                    AudioManager.Instance?.PlayFootstep(false, DetectFloorSurface());
+                }
+                return;
+            }
+
+            // SeatState.Seated
+            if (_activeSeat == null && !string.IsNullOrEmpty(_seatedSurfaceName))
+            {
+                // Seat was destroyed/rebuilt while player was sitting; exit safely
+                StandUp();
+                return;
+            }
+
+            transform.position = _seatTargetPos;
+            _currentEyeHeight = Mathf.Lerp(_currentEyeHeight, _seatedEyeHeight, ExpDamp(10f));
             if (cameraTransform != null)
             {
-                float breath = Mathf.Sin(Time.time * 1.6f) * 0.008f;
-                cameraTransform.localPosition = Vector3.Lerp(cameraTransform.localPosition, new Vector3(0f, _currentEyeHeight + breath, 0f), ExpDamp(8f));
+                float breath = Mathf.Sin(Time.time * 1.6f) * 0.006f;
+                cameraTransform.localPosition = Vector3.Lerp(
+                    cameraTransform.localPosition,
+                    new Vector3(0f, _currentEyeHeight + breath, 0f),
+                    ExpDamp(10f));
             }
             if (_playerCamera != null)
             {
@@ -282,11 +453,30 @@ namespace TomorrowsCrime.Player
             }
             _viewmodelAnimator?.UpdateViewmodel(true, false, false, false, _lastMouseX, _lastMouseY);
 
-            if (InputBindings.GetKeyDown(ControlAction.Jump) || InputBindings.GetKeyDown(ControlAction.Crouch)
-                || (!InputBindings.IsKeyBound(KeyCode.LeftControl) && Input.GetKeyDown(KeyCode.LeftControl))
-                || InputBindings.GetKeyDown(ControlAction.Interact) || Mathf.Abs(InputBindings.GetVerticalAxis()) > 0.5f)
+            if (_seatStandGraceTimer > 0f)
             {
-                StandUp();
+                _seatStandGraceTimer -= Time.deltaTime;
+            }
+
+            float vAxis = InputBindings.GetVerticalAxis();
+            float hAxis = InputBindings.GetHorizontalAxis();
+            if (Mathf.Abs(vAxis) < 0.15f && Mathf.Abs(hAxis) < 0.15f)
+            {
+                _seatMoveKeysReleased = true;
+            }
+
+            // Strict same-frame & grace debounce so pressing Interact or walking up never stands right back up
+            if (Time.frameCount > _seatEnteredFrame && _seatStandGraceTimer <= 0f)
+            {
+                bool moveExit = _seatMoveKeysReleased && (Mathf.Abs(vAxis) > 0.55f || Mathf.Abs(hAxis) > 0.55f);
+                if (InputBindings.GetKeyDown(ControlAction.Jump)
+                    || InputBindings.GetKeyDown(ControlAction.Crouch)
+                    || (!InputBindings.IsKeyBound(KeyCode.LeftControl) && Input.GetKeyDown(KeyCode.LeftControl))
+                    || InputBindings.GetKeyDown(ControlAction.Interact)
+                    || moveExit)
+                {
+                    StandUp();
+                }
             }
         }
 
@@ -327,6 +517,14 @@ namespace TomorrowsCrime.Player
 
         private void HandleMouseLook()
         {
+            if (_seatState == SeatState.SittingDown)
+            {
+                _lastMouseX = 0f;
+                _lastMouseY = 0f;
+                _cameraPunchEuler = Vector3.SmoothDamp(_cameraPunchEuler, Vector3.zero, ref _cameraPunchVelocity, 0.14f);
+                return;
+            }
+
             float activeSensitivity = GameSettingsManager.Instance != null
                 ? GameSettingsManager.Instance.MouseSensitivity
                 : mouseSensitivity;
@@ -337,13 +535,28 @@ namespace TomorrowsCrime.Player
             _lastMouseX = mouseX;
             _lastMouseY = mouseY;
 
-            transform.Rotate(Vector3.up * mouseX);
+            if (_seatState == SeatState.Seated && _seatedYawLimit < 179f)
+            {
+                _seatedYawOffset = Mathf.Clamp(_seatedYawOffset + mouseX, -_seatedYawLimit, _seatedYawLimit);
+                transform.rotation = Quaternion.LookRotation(_seatBaseForward, Vector3.up) * Quaternion.Euler(0f, _seatedYawOffset, 0f);
+            }
+            else
+            {
+                transform.Rotate(Vector3.up * mouseX);
+            }
 
             _cameraPitch -= mouseY;
-            _cameraPitch = Mathf.Clamp(_cameraPitch, minPitch, maxPitch);
+            if (_seatState == SeatState.Seated)
+            {
+                _cameraPitch = Mathf.Clamp(_cameraPitch, -55f, 65f);
+            }
+            else
+            {
+                _cameraPitch = Mathf.Clamp(_cameraPitch, minPitch, maxPitch);
+            }
 
             // Dynamic camera roll into strafing motion + damped physical interaction recoil
-            float horizontalInput = _isSeated ? 0f : InputBindings.GetHorizontalAxis();
+            float horizontalInput = _seatState != SeatState.Standing ? 0f : InputBindings.GetHorizontalAxis();
             float targetRoll = -horizontalInput * strafeCameraTilt;
             _cameraRoll = Mathf.Lerp(_cameraRoll, targetRoll, ExpDamp(7f));
             _cameraPunchEuler = Vector3.SmoothDamp(_cameraPunchEuler, Vector3.zero, ref _cameraPunchVelocity, 0.14f);
@@ -519,10 +732,10 @@ namespace TomorrowsCrime.Player
             if (hit.moveDirection.y < -0.3f) return;
 
             Vector3 pushDir = new Vector3(hit.moveDirection.x, 0f, hit.moveDirection.z);
-            float speed = _currentPlanarVelocity.magnitude;
-            float force = pushPower * Mathf.Max(speed, 1.0f);
+            float speed = Mathf.Clamp(_currentPlanarVelocity.magnitude, 0.5f, 3.0f);
+            float impulse = Mathf.Min(pushPower * speed, body.mass * 1.5f);
 
-            body.AddForceAtPosition(pushDir * force, hit.point, ForceMode.Impulse);
+            body.AddForceAtPosition(pushDir * impulse, hit.point, ForceMode.Impulse);
         }
 
         private void UpdateRoomDetection()
@@ -612,8 +825,7 @@ namespace TomorrowsCrime.Player
 
         public void OnLoopReset()
         {
-            _isSeated = false;
-            _seatedSurfaceName = null;
+            ForceStandUpImmediate();
             _isMagnifying = false;
             _viewmodelAnimator?.SetMagnifying(false);
             _characterController.enabled = false;

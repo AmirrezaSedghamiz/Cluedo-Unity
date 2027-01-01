@@ -84,6 +84,22 @@ namespace TomorrowsCrime.Procedural.Objects
                     .WithAnchors(AnchorCategory.Desk, AnchorCategory.Shelf, AnchorCategory.Tabletop)
                     .WithCollider(new Vector3(0.4f, 0.1f, 0.4f)),
 
+                new ObjectDefinition("obj_key_housekeeping", "Housekeeping Master Key", ObjectCategory.Key, ObjectRole.Functional,
+                    "Assets/_Project/Art/Models/Prop_Keycard_Detailed.obj", "BrassGold",
+                    "Brass linen-closet key tagged 'HOUSEKEEPING'.",
+                    "Grants access to the Housekeeping Supply room and linen carts.", "evidence_key_housekeeping")
+                    .WithRooms(RoomType.Reception, RoomType.StaffOffice, RoomType.UpperLanding)
+                    .WithAnchors(AnchorCategory.KeyStation, AnchorCategory.Desk, AnchorCategory.Counter)
+                    .WithCollider(new Vector3(0.4f, 0.1f, 0.4f)),
+
+                new ObjectDefinition("obj_key_utility_room", "Boiler & Utility Key", ObjectCategory.Key, ObjectRole.Functional,
+                    "Assets/_Project/Art/Models/Prop_Keycard_Detailed.obj", "BrassGold",
+                    "Heavy iron-brass key tagged 'BOILER & UTILITY'.",
+                    "Unlocks the Maintenance & Boiler Room workshop.", "evidence_key_utility")
+                    .WithRooms(RoomType.Reception, RoomType.Kitchen, RoomType.StaffOffice)
+                    .WithAnchors(AnchorCategory.KeyStation, AnchorCategory.Counter, AnchorCategory.Desk)
+                    .WithCollider(new Vector3(0.4f, 0.1f, 0.4f)),
+
                 // Weapons & Potential Murder Tools
                 new ObjectDefinition("obj_chef_cleaver", "Heavy Meat Cleaver", ObjectCategory.Utensil, ObjectRole.InvestigativeEvidence,
                     null, "BrassGold",
@@ -840,6 +856,33 @@ namespace TomorrowsCrime.Procedural.Objects
                 bucket.transform.localScale = new Vector3(0.30f, 0.16f, 0.30f);
                 if (steelMat != null) bucket.GetComponent<Renderer>().sharedMaterial = steelMat;
                 DestroyCollider(bucket);
+            }
+            else if (def.Category == ObjectCategory.Key)
+            {
+                // Standalone-safe sculpted brass hotel keycard & fob (zero plain cube fallback)
+                var card = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                card.name = "Keycard_Body";
+                card.transform.SetParent(visual.transform, false);
+                card.transform.localPosition = new Vector3(0f, 0.015f, 0f);
+                card.transform.localScale = new Vector3(0.095f, 0.012f, 0.145f);
+                card.GetComponent<Renderer>().sharedMaterial = pbrBrass;
+                DestroyCollider(card);
+
+                var stripe = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                stripe.name = "Keycard_InlayStripe";
+                stripe.transform.SetParent(visual.transform, false);
+                stripe.transform.localPosition = new Vector3(0f, 0.022f, 0.032f);
+                stripe.transform.localScale = new Vector3(0.088f, 0.004f, 0.024f);
+                stripe.GetComponent<Renderer>().sharedMaterial = pbrBakelite;
+                DestroyCollider(stripe);
+
+                var fob = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                fob.name = "Keycard_BowRing";
+                fob.transform.SetParent(visual.transform, false);
+                fob.transform.localPosition = new Vector3(0f, 0.016f, -0.092f);
+                fob.transform.localScale = new Vector3(0.038f, 0.006f, 0.038f);
+                fob.GetComponent<Renderer>().sharedMaterial = pbrBrass;
+                DestroyCollider(fob);
             }
             else
             {

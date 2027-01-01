@@ -319,11 +319,17 @@ namespace TomorrowsCrime.Procedural.Hotel
             mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
             mat.SetInt("_ZWrite", 0);
             mat.renderQueue = 3000;
+            _cachedForensicMaterials[isPoison ? "poison" : "blood"] = mat;
             return mat;
         }
 
         private static Material CreateNumberedMarkerMaterial(int number)
         {
+            string key = number.ToString();
+            if (_cachedMarkerMaterials.TryGetValue(key, out var cached) && cached != null)
+            {
+                return cached;
+            }
             const int w = 64, h = 64;
             var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
             Color yellow = new Color(0.95f, 0.76f, 0.14f);
@@ -360,6 +366,7 @@ namespace TomorrowsCrime.Procedural.Hotel
             if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
             if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
             if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.35f);
+            _cachedMarkerMaterials[key] = mat;
             return mat;
         }
 
@@ -369,6 +376,10 @@ namespace TomorrowsCrime.Procedural.Hotel
         /// Matches by RequiredKeyId AND by room connections / CrimeSceneRoomId fallback so rooms like
         /// utility (Scenario 4) or Room 101 (Scenarios 3 & 6) are never accidentally left locked.
         /// </summary>
+        private static readonly Dictionary<string, Material> _cachedForensicMaterials = new Dictionary<string, Material>();
+        private static readonly Dictionary<string, Material> _cachedMarkerMaterials = new Dictionary<string, Material>();
+        private static readonly Dictionary<string, Material> _cachedFallbackMats = new Dictionary<string, Material>();
+
         public static void UnlockCrimeSceneDoor(Transform worldRoot, MysteryGroundTruth truth, List<RoomDefinition> rooms = null)
         {
             if (worldRoot == null || truth == null) return;
@@ -420,7 +431,6 @@ namespace TomorrowsCrime.Procedural.Hotel
             foreach (var door in doors)
             {
                 if (door == null) continue;
-
                 bool matched = false;
 
                 // 1. Direct key match
@@ -529,8 +539,13 @@ namespace TomorrowsCrime.Procedural.Hotel
             {
                 return mat;
             }
+            if (_cachedFallbackMats.TryGetValue(key, out var cached) && cached != null)
+            {
+                return cached;
+            }
             var m = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
             m.color = fallback;
+            _cachedFallbackMats[key] = m;
             return m;
         }
     }

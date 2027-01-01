@@ -28,12 +28,6 @@ namespace TomorrowsCrime.Procedural.NPCs
             var rosterRoot = new GameObject("Hotel_NPC_Roster");
             if (parent != null) rosterRoot.transform.SetParent(parent);
 
-#if UNITY_EDITOR
-            var pierrePrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Art/Models/NPC_Concierge_Pierre.obj");
-#else
-            GameObject pierrePrefab = null;
-#endif
-
             foreach (var profile in roster)
             {
                 if (profile.IsVictim)
@@ -1133,6 +1127,19 @@ namespace TomorrowsCrime.Procedural.NPCs
         private static readonly Dictionary<string, Material> _cachedFaceVariantMats = new Dictionary<string, Material>();
         private static readonly Dictionary<string, Material> _cachedEyeMats = new Dictionary<string, Material>();
         private static readonly Dictionary<string, Material> _cachedTexturedNPPMats = new Dictionary<string, Material>();
+        private static readonly Dictionary<string, Material> _cachedFallbackMats = new Dictionary<string, Material>();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticMaterialCaches()
+        {
+            _cachedCorneaMat = null;
+            _cachedLashMat = null;
+            _cachedMouthInteriorMat = null;
+            _cachedFaceVariantMats.Clear();
+            _cachedEyeMats.Clear();
+            _cachedTexturedNPPMats.Clear();
+            _cachedFallbackMats.Clear();
+        }
 
         private static Material GetTexturedNPPMaterial(string key, string texResourceName, Color tint, float smoothness, float metallic, float bumpScale, float tiling)
         {
@@ -1314,48 +1321,18 @@ namespace TomorrowsCrime.Procedural.NPCs
                 return mat;
             }
 
+            if (_cachedFallbackMats.TryGetValue(key, out var cached) && cached != null)
+            {
+                return cached;
+            }
+
             var fallback = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"))
             {
                 name = $"Mat_Fallback_{key}",
                 color = fallbackColor
             };
+            _cachedFallbackMats[key] = fallback;
             return fallback;
-        }
-
-        private static GameObject CreateStylizedMannequin(Transform parent)
-        {
-            var root = new GameObject("MannequinVisual");
-            root.transform.SetParent(parent);
-            root.transform.localPosition = Vector3.zero;
-
-            // Torso
-            var torso = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            torso.name = "Torso";
-            torso.transform.SetParent(root.transform);
-            torso.transform.localPosition = new Vector3(0f, 1.15f, 0f);
-            torso.transform.localScale = new Vector3(0.55f, 0.75f, 0.32f);
-
-            // Head
-            var head = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            head.name = "Head";
-            head.transform.SetParent(root.transform);
-            head.transform.localPosition = new Vector3(0f, 1.72f, 0f);
-            head.transform.localScale = new Vector3(0.32f, 0.38f, 0.32f);
-
-            // Legs
-            var legs = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            legs.name = "Legs";
-            legs.transform.SetParent(root.transform);
-            legs.transform.localPosition = new Vector3(0f, 0.45f, 0f);
-            legs.transform.localScale = new Vector3(0.42f, 0.85f, 0.28f);
-
-            // Clean up child primitive colliders
-            foreach (var c in root.GetComponentsInChildren<Collider>())
-            {
-                DestroySafe(c);
-            }
-
-            return root;
         }
 
         private static void DestroySafe(Object obj)

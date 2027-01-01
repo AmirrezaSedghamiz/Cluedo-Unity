@@ -25,6 +25,7 @@ namespace TomorrowsCrime.UI.Menu
         private int _quality;
         private bool _fullscreen;
         private float _hudScale;
+        private GameLanguage _initialLanguage;
         private bool _isLoaded;
 
         private int _activeTab; // 0 = General & Audio, 1 = Controls & Keybinds
@@ -91,6 +92,7 @@ namespace TomorrowsCrime.UI.Menu
 
         private void LoadFromSettings()
         {
+            _initialLanguage = LocalizationManager.CurrentLanguage;
             var sm = GameSettingsManager.Instance;
             if (sm != null)
             {
@@ -309,6 +311,7 @@ namespace TomorrowsCrime.UI.Menu
             if (UITheme.DrawLuxeButton(btnCancel, UITheme.T("CLOSE  [ESC]", "بستن  [ESC]"), isPrimary: false))
             {
                 CancelCapture();
+                LocalizationManager.SetLanguage(_initialLanguage);
                 LoadFromSettings();
                 uiMgr.HandleEscape();
             }
@@ -376,7 +379,7 @@ namespace TomorrowsCrime.UI.Menu
             GUILayout.Label(UITheme.T("<b>Visual Quality Preset:</b>", "<b>کیفیت گرافیکی:</b>"), UITheme.SubHeaderStyle);
             GUILayout.BeginHorizontal();
             string[] names = QualitySettings.names;
-            for (int i = 0; i < Mathf.Min(4, names.Length); i++)
+            for (int i = 0; i < names.Length; i++)
             {
                 var btnStyle = _quality == i ? UITheme.PrimaryButtonStyle : UITheme.ButtonStyle;
                 string qLabel = names[i].ToUpper();

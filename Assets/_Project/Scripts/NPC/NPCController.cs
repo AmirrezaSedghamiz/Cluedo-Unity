@@ -95,9 +95,13 @@ namespace TomorrowsCrime.NPC
             }
         }
 
+        private DetectiveAssistantCompanion _companion;
+        private bool _ownsRuntimeDefinition;
+
         private void Awake()
         {
             _agent = GetComponent<NavMeshAgent>();
+            _companion = GetComponent<DetectiveAssistantCompanion>();
             if (eyeTransform == null) eyeTransform = transform;
 
             _baselinePosition = transform.position;
@@ -132,6 +136,11 @@ namespace TomorrowsCrime.NPC
                 return;
             }
 
+            if (_companion != null && _companion.ControlsNpcMovement)
+            {
+                return;
+            }
+
             if (_agent != null && _agent.isOnNavMesh && _agent.isStopped)
             {
                 _agent.isStopped = false;
@@ -146,7 +155,13 @@ namespace TomorrowsCrime.NPC
             _baselinePosition = transform.position;
             _baselineRotation = transform.rotation;
 
+            if (_ownsRuntimeDefinition && definition != null)
+            {
+                Destroy(definition);
+                definition = null;
+            }
             definition = ScriptableObject.CreateInstance<NPCDefinition>();
+            _ownsRuntimeDefinition = true;
             definition.Initialize(p.NpcId, p.DisplayName, _baselinePosition, _baselineRotation);
 
             // Populate procedural activities from 5-minute routine plan
@@ -182,6 +197,7 @@ namespace TomorrowsCrime.NPC
             {
                 // Fallback default definition
                 definition = ScriptableObject.CreateInstance<NPCDefinition>();
+                _ownsRuntimeDefinition = true;
                 definition.Initialize(
                     "npc_concierge",
                     "Concierge Pierre",
@@ -381,8 +397,9 @@ namespace TomorrowsCrime.NPC
                             Vector3 moveDir = flatDir.normalized;
 
                             // Cast forward at chest height and knee height
-                            bool isBlocked = Physics.SphereCast(transform.position + Vector3.up * 0.9f, 0.35f, moveDir, out var chestHit, stepDist + 0.35f) ||
-                                             Physics.Raycast(transform.position + Vector3.up * 0.3f, moveDir, out var kneeHit, stepDist + 0.35f);
+                            int castMask = obstructionMask.value != 0 ? obstructionMask.value : ~0;
+                            bool isBlocked = Physics.SphereCast(transform.position + Vector3.up * 0.9f, 0.35f, moveDir, out var chestHit, stepDist + 0.35f, castMask, QueryTriggerInteraction.Ignore) ||
+                                             Physics.Raycast(transform.position + Vector3.up * 0.3f, moveDir, out var kneeHit, stepDist + 0.35f, castMask, QueryTriggerInteraction.Ignore);
 
                             if (!isBlocked)
                             {
@@ -589,6 +606,13 @@ namespace TomorrowsCrime.NPC
             if (SimulationManager.Instance != null)
             {
                 SimulationManager.Instance.UnregisterResetReceiver(this);
+            }
+            if (_ownsRuntimeDefinition && definition != null)
+            {
+                if (Application.isPlaying) Destroy(definition);
+                else DestroyImmediate(definition);
+                definition = null;
+                _ownsRuntimeDefinition = false;
             }
         }
     }

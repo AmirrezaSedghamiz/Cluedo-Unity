@@ -67,7 +67,7 @@ namespace TomorrowsCrime.Procedural.NPCs
         public bool HasAccessTo(string roomId)
         {
             if (string.IsNullOrEmpty(roomId)) return true;
-            return PermittedRoomIds.Contains(roomId) || AssignedRoomId == roomId;
+            return (PermittedRoomIds != null && PermittedRoomIds.Contains(roomId)) || AssignedRoomId == roomId;
         }
     }
 

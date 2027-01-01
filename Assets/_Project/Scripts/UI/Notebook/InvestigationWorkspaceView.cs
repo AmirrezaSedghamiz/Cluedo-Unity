@@ -131,8 +131,9 @@ namespace TomorrowsCrime.UI.Notebook
 
             bool isFa = LocalizationManager.IsPersian;
 
-            // Left Title
-            Rect titleRect = new Rect(16f, 12f, 380f, 26f);
+            // Left Title (clamped clear of right clock & return button)
+            float titleW = Mathf.Clamp(Screen.width - 372f, 160f, 380f);
+            Rect titleRect = new Rect(16f, 12f, titleW, 26f);
             _topBarTitleStyle ??= new GUIStyle(UITheme.TitleStyle)
             {
                 fontSize = 15,
@@ -275,21 +276,22 @@ namespace TomorrowsCrime.UI.Notebook
         {
             GUILayout.BeginArea(rect);
 
-            // Filter bar (unclipped generous chip height + non-wrapping label)
+            // Filter bar (responsive widths so chips never overflow narrow columns)
             GUILayout.BeginHorizontal();
-            GUILayout.Label(UITheme.T("FILTER:", "فیلتر:"), UITheme.SubHeaderStyle, GUILayout.Width(58f), GUILayout.Height(28f));
+            GUILayout.Label(UITheme.T("FILTER:", "فیلتر:"), UITheme.SubHeaderStyle, GUILayout.Width(52f), GUILayout.Height(28f));
             string[] filters = { "All", "Forensics", "Documents", "Keys", "Weapons", "Tools", "Items" };
+            float chipW = Mathf.Max(42f, (rect.width - 80f) / filters.Length - 3f);
             foreach (var f in filters)
             {
                 bool isSel = _evidenceCategoryFilter == f;
                 var style = isSel ? UITheme.CompactPrimaryButtonStyle : UITheme.CompactButtonStyle;
                 string fLabel = LocalizationManager.IsPersian ? UITheme.Shape(LocalizationManager.TranslateCategory(f)) : f;
-                if (GUILayout.Button(fLabel, style, GUILayout.Height(28f), GUILayout.MinWidth(60f)))
+                if (GUILayout.Button(fLabel, style, GUILayout.Height(28f), GUILayout.Width(chipW)))
                 {
                     _evidenceCategoryFilter = f;
                     TomorrowsCrime.Audio.AudioManager.Instance?.PlayPaperRustle();
                 }
-                GUILayout.Space(4f);
+                GUILayout.Space(2f);
             }
             GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
@@ -587,9 +589,10 @@ namespace TomorrowsCrime.UI.Notebook
             GUILayout.Label(UITheme.T("Note:", "توضیح:"), UITheme.BodyMutedStyle, GUILayout.Width(52f));
             GUI.SetNextControlName("RelExplanationField");
             _newRelExplanation = GUILayout.TextField(_newRelExplanation);
-            if (GUI.GetNameOfFocusedControl() == "RelExplanationField")
+            if (UIManager.Instance != null)
             {
-                UIManager.Instance.IsTypingInField = true;
+                string focused = GUI.GetNameOfFocusedControl();
+                UIManager.Instance.IsTypingInField = (focused == "RelExplanationField");
             }
 
             if (GUILayout.Button(UITheme.T("Link Clues", "اتصال سرنخ‌ها"), UITheme.PrimaryButtonStyle, GUILayout.Width(104f), GUILayout.Height(22f)))
@@ -679,9 +682,10 @@ namespace TomorrowsCrime.UI.Notebook
             GUI.SetNextControlName("HypoExplanationField");
             _newHypoExplanation = GUILayout.TextField(_newHypoExplanation);
 
-            if (GUI.GetNameOfFocusedControl() == "HypoTitleField" || GUI.GetNameOfFocusedControl() == "HypoExplanationField")
+            if (UIManager.Instance != null)
             {
-                UIManager.Instance.IsTypingInField = true;
+                string focused = GUI.GetNameOfFocusedControl();
+                UIManager.Instance.IsTypingInField = (focused == "HypoTitleField" || focused == "HypoExplanationField");
             }
 
             string btnText = _isEditingHypothesis ? UITheme.T("Save", "ذخیره") : UITheme.T("Add", "افزودن");
@@ -777,9 +781,9 @@ namespace TomorrowsCrime.UI.Notebook
                 {
                     knowledge.GeneralNotes = updated;
                 }
-                if (GUI.GetNameOfFocusedControl() == "FieldNotesTextArea")
+                if (UIManager.Instance != null)
                 {
-                    UIManager.Instance.IsTypingInField = true;
+                    UIManager.Instance.IsTypingInField = (GUI.GetNameOfFocusedControl() == "FieldNotesTextArea");
                 }
                 GUILayout.EndScrollView();
             }
@@ -851,8 +855,11 @@ namespace TomorrowsCrime.UI.Notebook
                 opt => UITheme.LoadMotiveThumbnail(opt), m => _chosenMotive = m, boxWidth, boxHeight, cols: 3, thumbHeight: 64f);
             GUILayout.EndHorizontal();
 
-            // Final Submit Button
-            if (UITheme.DrawLuxeButton(new Rect(0, rect.height - 38f, rect.width, 36f),
+            GUILayout.Space(6f);
+
+            // Final Submit Button (inside layout flow so it never overlaps grid on short screens)
+            Rect submitRect = GUILayoutUtility.GetRect(rect.width, 36f, GUILayout.Height(36f));
+            if (UITheme.DrawLuxeButton(submitRect,
                 UITheme.T("• SUBMIT FORMAL ACCUSATION & CONFRONT CULPRIT", "• ثبت اتهام رسمی و دستگیری قاتل"), isPrimary: true))
             {
                 if (CaseAccusationService.Instance != null)

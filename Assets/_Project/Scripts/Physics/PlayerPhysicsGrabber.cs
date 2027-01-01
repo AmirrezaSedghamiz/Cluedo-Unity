@@ -39,6 +39,14 @@ namespace TomorrowsCrime.PhysicsEngine
             }
         }
 
+        private void FixedUpdate()
+        {
+            if (_heldProp != null)
+            {
+                HandleHeldPropPhysics();
+            }
+        }
+
         private void Update()
         {
             if (_playerController != null && (_playerController.IsInputBlocked || _playerController.IsSeated))
@@ -52,7 +60,6 @@ namespace TomorrowsCrime.PhysicsEngine
             {
                 _hoveredProp = null;
                 HandleDistanceScroll();
-                HandleHeldPropPhysics();
                 HandleThrowInput();
             }
             else
@@ -94,7 +101,7 @@ namespace TomorrowsCrime.PhysicsEngine
         {
             if (playerCamera == null) return;
             Ray ray = new Ray(playerCamera.transform.position, playerCamera.transform.forward);
-            if (UnityEngine.Physics.Raycast(ray, out RaycastHit hit, grabRange))
+            if (UnityEngine.Physics.Raycast(ray, out RaycastHit hit, grabRange, ~0, QueryTriggerInteraction.Ignore))
             {
                 var prop = hit.collider.GetComponentInParent<PhysicsProp>();
                 if (prop != null)
@@ -154,9 +161,9 @@ namespace TomorrowsCrime.PhysicsEngine
             Vector3 direction = targetPosition - _heldProp.transform.position;
             _heldProp.Rigidbody.linearVelocity = direction * springStrength;
 
-            // Orient smoothly to camera facing
+            // Orient smoothly to camera facing via Rigidbody.MoveRotation in FixedUpdate
             Quaternion targetRot = Quaternion.LookRotation(camTransform.forward, camTransform.up);
-            _heldProp.transform.rotation = Quaternion.Slerp(_heldProp.transform.rotation, targetRot, Time.deltaTime * 10f);
+            _heldProp.Rigidbody.MoveRotation(Quaternion.Slerp(_heldProp.Rigidbody.rotation, targetRot, Time.fixedDeltaTime * 10f));
         }
 
         private void HandleThrowInput()
@@ -166,7 +173,7 @@ namespace TomorrowsCrime.PhysicsEngine
             {
                 ThrowHeldProp();
             }
-            // Right click or E drops gently
+            // Right click or DropProp key drops gently (Interact is handled by PlayerInteraction -> PhysicsProp.Interact)
             else if (Input.GetMouseButtonDown(1) || InputBindings.GetKeyDown(ControlAction.DropProp))
             {
                 ReleaseHeldProp();

@@ -72,9 +72,16 @@ namespace TomorrowsCrime.UI.Core
 
         private static void EnsureWorldCameraSuppressed()
         {
-            if (_suppressedWorldCamera != null) return;
             Camera cam = Camera.main ?? FindAnyObjectByType<Camera>();
             if (cam == null) return;
+            if (_suppressedWorldCamera == cam && cam.cullingMask == 0) return;
+
+            if (_suppressedWorldCamera != null && _suppressedWorldCamera != cam)
+            {
+                _suppressedWorldCamera.cullingMask = _savedWorldCullingMask;
+                _suppressedWorldCamera.clearFlags = _savedWorldClearFlags;
+                _suppressedWorldCamera.backgroundColor = _savedWorldBgColor;
+            }
 
             _suppressedWorldCamera = cam;
             if (cam.cullingMask != 0)
@@ -151,6 +158,7 @@ namespace TomorrowsCrime.UI.Core
             if (_instance == this)
             {
                 SetWorldRenderingSuppressed("MainMenu", false);
+                SetWorldRenderingSuppressed("StoryIntroVideo", false);
                 _instance = null;
             }
         }
@@ -188,7 +196,7 @@ namespace TomorrowsCrime.UI.Core
             UpdateToasts(Time.unscaledDeltaTime);
             HandleGlobalShortcuts();
 
-            if (IsWorldRenderingSuppressed && _suppressedWorldCamera == null)
+            if (IsWorldRenderingSuppressed)
             {
                 EnsureWorldCameraSuppressed();
             }
@@ -296,6 +304,7 @@ namespace TomorrowsCrime.UI.Core
             UIState oldState = currentState;
             _previousState = oldState;
             currentState = newState;
+            IsTypingInField = false;
 
             ApplyStateSideEffects(oldState, newState);
             OnStateChanged?.Invoke(oldState, newState);

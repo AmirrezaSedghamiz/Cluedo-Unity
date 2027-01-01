@@ -24,8 +24,6 @@ namespace TomorrowsCrime.World
         private Vector3 _baselinePosition;
         private Quaternion _baselineRotation;
         private Transform _baselineParent;
-        private Collider _collider;
-        private Renderer _renderer;
         private bool _isHeld;
 
         public string KeyId
@@ -57,8 +55,6 @@ namespace TomorrowsCrime.World
             _baselinePosition = transform.position;
             _baselineRotation = transform.rotation;
             _baselineParent = transform.parent;
-            _collider = GetComponent<Collider>();
-            _renderer = GetComponent<Renderer>();
         }
 
         private void Start()

@@ -302,13 +302,12 @@ namespace TomorrowsCrime.World
 
         private void BeginDoorsClosing()
         {
-            // Immediately lock ALL outer gates except active departure floor while it closes
+            // Close ALL outer gates (barrier becomes solid once close progress passes 0.4f to avoid trapping player in open doorway)
             for (int f = 0; f < _landingGateBarriers.Length; f++)
             {
-                SetGateTarget(f, false, snapImmediate: false);
+                SetGateTarget(f, false, snapImmediate: false, updateColliderNow: f != currentFloor);
             }
             _cabinDoorTargetOpen = 0f;
-            if (_cabinDoorBarrier != null) _cabinDoorBarrier.isTrigger = false;
 
             if (!_closeAudioPlayed)
             {
@@ -446,13 +445,17 @@ namespace TomorrowsCrime.World
 
                 case ElevatorState.DoorsOpen:
                     CheckPlayerInsideCabin();
+                    if (_queuedFloor == currentFloor)
+                    {
+                        _queuedFloor = -1;
+                    }
                     if (_queuedFloor >= 0 && _queuedFloor != currentFloor && _stateTimer >= 1.8f)
                     {
                         int next = _queuedFloor;
                         _queuedFloor = -1;
                         MoveToFloor(next);
                     }
-                    else if (_stateTimer >= 0.6f)
+                    else if (_queuedFloor < 0 && _stateTimer >= 0.6f)
                     {
                         TransitionTo(ElevatorState.Idle);
                     }
@@ -557,9 +560,15 @@ namespace TomorrowsCrime.World
             targetFloor = nearest;
             isMoving = false;
             _queuedFloor = -1;
+            float prevY = _cabinTransform != null ? _cabinTransform.position.y : 0f;
+            float targetY = _floorElevations[nearest];
             if (_cabinTransform != null)
             {
-                _cabinTransform.position = new Vector3(_cabinTransform.position.x, _floorElevations[nearest], _cabinTransform.position.z);
+                _cabinTransform.position = new Vector3(_cabinTransform.position.x, targetY, _cabinTransform.position.z);
+            }
+            if (_isPlayerRiding && _playerController != null)
+            {
+                CarryPlayerIfRiding(targetY, targetY - prevY);
             }
             if (_playerController != null) _playerController.IsRidingElevator = false;
             _isPlayerRiding = false;
@@ -606,19 +615,20 @@ namespace TomorrowsCrime.World
             }
         }
 
-        private void SetGateTarget(int floor, bool open, bool snapImmediate)
+        private void SetGateTarget(int floor, bool open, bool snapImmediate, bool updateColliderNow = true)
         {
             if (floor < 0 || floor >= _landingGateBarriers.Length) return;
             var barrier = _landingGateBarriers[floor];
             if (barrier == null) return;
 
             var col = barrier.GetComponent<BoxCollider>();
-            if (col != null) col.isTrigger = open;
+            if (col != null && (updateColliderNow || open || snapImmediate)) col.isTrigger = open;
 
             _gateTargetOpen[floor] = open ? 1f : 0f;
             if (snapImmediate || !Application.isPlaying)
             {
                 _gateOpenAmount[floor] = _gateTargetOpen[floor];
+                if (col != null) col.isTrigger = open;
                 ApplyGatePositions(barrier, _gateOpenAmount[floor]);
             }
         }
@@ -644,6 +654,11 @@ namespace TomorrowsCrime.World
                 if (Mathf.Abs(c - tgt) < 0.0005f) continue;
                 c = Mathf.MoveTowards(c, tgt, dt * doorSpeed);
                 _gateOpenAmount[f] = c;
+                if (tgt <= 0.001f && c <= 0.6f)
+                {
+                    var col = barrier.GetComponent<BoxCollider>();
+                    if (col != null && col.isTrigger) col.isTrigger = false;
+                }
                 ApplyGatePositions(barrier, c * c * (3f - 2f * c));
             }
 
@@ -651,6 +666,10 @@ namespace TomorrowsCrime.World
             if (Mathf.Abs(_cabinDoorOpenAmount - _cabinDoorTargetOpen) >= 0.0005f)
             {
                 _cabinDoorOpenAmount = Mathf.MoveTowards(_cabinDoorOpenAmount, _cabinDoorTargetOpen, dt * doorSpeed);
+                if (_cabinDoorTargetOpen <= 0.001f && _cabinDoorOpenAmount <= 0.6f && _cabinDoorBarrier != null && _cabinDoorBarrier.isTrigger)
+                {
+                    _cabinDoorBarrier.isTrigger = false;
+                }
                 ApplyCabinDoorPositions(_cabinDoorOpenAmount * _cabinDoorOpenAmount * (3f - 2f * _cabinDoorOpenAmount));
             }
         }

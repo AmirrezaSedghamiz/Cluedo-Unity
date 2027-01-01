@@ -56,11 +56,11 @@ namespace TomorrowsCrime.Player
                 return;
             }
 
-            if (_playerController != null && _playerController.IsSeated)
+            if (_playerController != null && (_playerController.IsSeated || _playerController.IsSeatTransitioning))
             {
                 CurrentInteractable = null;
                 CurrentPrompt = $"Seated in {_playerController.SeatedSurfaceName ?? "Chair"}";
-                SecondaryPrompt = $"[{InputBindings.GetKeyLabel(ControlAction.Jump)} / {InputBindings.GetKeyLabel(ControlAction.Interact)} / {InputBindings.GetKeyLabel(ControlAction.MoveForward)}] Stand Up";
+                SecondaryPrompt = $"[{InputBindings.GetKeyLabel(ControlAction.Jump)} / {InputBindings.GetKeyLabel(ControlAction.Interact)} / WASD] Stand Up";
                 _hoveredDoor = null;
                 return;
             }

@@ -35,7 +35,7 @@ namespace TomorrowsCrime.UI.Modals
                 (ev.keyCode == KeyCode.Escape || ev.keyCode == InputBindings.GetBinding(ControlAction.Interact)))
             {
                 ev.Use();
-                uiMgr.SetState(UIState.InGameHUD);
+                uiMgr.CloseModal();
                 return;
             }
 
@@ -178,7 +178,7 @@ namespace TomorrowsCrime.UI.Modals
             Rect btnClose = new Rect(x + 46f + btnWidth, footerY, btnWidth, 42f);
             if (UITheme.DrawLuxeButton(btnClose, UITheme.T($"RESUME INVESTIGATION  [ESC / {interactLbl}]", $"ادامه تحقیقات  [ESC / {interactLbl}]"), isPrimary: false))
             {
-                uiMgr.SetState(UIState.InGameHUD);
+                uiMgr.CloseModal();
             }
 
             GUI.matrix = prevMatrix;

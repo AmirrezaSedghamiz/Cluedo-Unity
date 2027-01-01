@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using TomorrowsCrime.Core;
 using TomorrowsCrime.NPC;
@@ -119,14 +120,33 @@ namespace TomorrowsCrime.World
 
         public bool CanInteract => true;
 
+        private static readonly HashSet<string> MasterKeyUnlockedDoorKeys = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase)
+        {
+            "key_housekeeping", "key_utility_room", "key_motor_room",
+            "key_room_105", "key_room_201", "key_room_202", "key_room_203",
+            "key_room_204", "key_room_205", "key_vip_301", "key_vip_302"
+        };
+
         private bool PlayerHasRequiredKey()
         {
             if (string.IsNullOrEmpty(requiredKeyId)) return true;
             var registry = WorldStateRegistryOverride ?? (WorldStateManager.Instance != null ? WorldStateManager.Instance.Registry : null);
-            if (registry != null && registry.TryGetState<PropLocationState>(requiredKeyId, out var state))
+            if (registry == null) return false;
+
+            if (registry.TryGetState<PropLocationState>(requiredKeyId, out var state) && state == PropLocationState.HeldByPlayer)
             {
-                return state == PropLocationState.HeldByPlayer;
+                return true;
             }
+
+            if (MasterKeyUnlockedDoorKeys.Contains(requiredKeyId))
+            {
+                if ((registry.TryGetState<PropLocationState>("obj_key_staff_office", out var masterObjState) && masterObjState == PropLocationState.HeldByPlayer) ||
+                    (registry.TryGetState<PropLocationState>("key_staff_office", out var masterKeyState) && masterKeyState == PropLocationState.HeldByPlayer))
+                {
+                    return true;
+                }
+            }
+
             return false;
         }
 
@@ -345,6 +365,28 @@ namespace TomorrowsCrime.World
             float side = Vector3.Dot(transform.forward, toInteractor);
             // Push cleanly away from whichever side the detective approaches from
             _swingSign = side >= 0f ? -1f : 1f;
+        }
+
+        public void SetStateImmediate(DoorLockState newLockState, DoorOpenState newOpenState)
+        {
+            lockState = newLockState;
+            openState = newOpenState;
+            _swingVelocity = 0f;
+            _rattleTimer = 0f;
+            _pendingLatchSound = false;
+            _currentSwingAngle = openState == DoorOpenState.Open ? (openAngle * _swingSign) : 0f;
+            _targetSwingAngle = _currentSwingAngle;
+            ApplyHingeAngle(_currentSwingAngle);
+
+            if (_navObstacle != null)
+            {
+                _navObstacle.enabled = (openState == DoorOpenState.Closed);
+            }
+
+            if (WorldStateManager.Instance != null && WorldStateManager.Instance.Registry.HasEntry(doorId))
+            {
+                WorldStateManager.Instance.Registry.SetState(doorId, lockState);
+            }
         }
 
         public void UnlockAndOpen()

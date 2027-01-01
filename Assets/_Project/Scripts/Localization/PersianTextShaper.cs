@@ -100,7 +100,7 @@ namespace TomorrowsCrime.Localization
             for (int i = 0; i < text.Length; i++)
             {
                 char c = text[i];
-                if ((c >= '\u0600' && c <= '\u06FF') ||
+                if ((c >= '\u0600' && c <= '\u06FF' && !(c >= '\u0660' && c <= '\u0669') && !(c >= '\u06F0' && c <= '\u06F9')) ||
                     (c >= '\u0750' && c <= '\u077F') ||
                     (c >= '\uFB50' && c <= '\uFDFF') ||
                     (c >= '\uFE70' && c <= '\uFEFF'))
@@ -156,7 +156,7 @@ namespace TomorrowsCrime.Localization
                 {
                     hasPresentationForm = true;
                 }
-                else if (LetterMap.ContainsKey(c))
+                else if (c != '\u0640' && LetterMap.ContainsKey(c))
                 {
                     return false;
                 }
@@ -287,7 +287,17 @@ namespace TomorrowsCrime.Localization
                         string tag = raw.Substring(idx, eIdx - idx + 1);
                         if (tag.StartsWith("</"))
                         {
-                            if (activeOpenTags.Count > 0) activeOpenTags.RemoveAt(activeOpenTags.Count - 1);
+                            string closeName = tag.Substring(2, tag.Length - 3).Trim();
+                            for (int ti = activeOpenTags.Count - 1; ti >= 0; ti--)
+                            {
+                                string open = activeOpenTags[ti];
+                                if (open.StartsWith("<" + closeName + ">", StringComparison.OrdinalIgnoreCase) ||
+                                    open.StartsWith("<" + closeName + "=", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    activeOpenTags.RemoveAt(ti);
+                                    break;
+                                }
+                            }
                         }
                         else
                         {

@@ -341,7 +341,8 @@ namespace TomorrowsCrime.UI.Modals
             };
             UITheme.EnsureFont(_topNameStyle);
             _topNameStyle.alignment = TextAnchor.MiddleLeft;
-            GUI.Label(new Rect(24f, 12f, 560f, 30f),
+            float nameMaxW = Mathf.Clamp(Screen.width - 350f, 180f, 560f);
+            GUI.Label(new Rect(24f, 12f, nameMaxW, 30f),
                 UITheme.Shape($"{displaySpeaker}  <size=11><color=#A6AEB8>• {roleTag}</color></size>"), _topNameStyle);
 
             if (isAssistant)
@@ -370,7 +371,10 @@ namespace TomorrowsCrime.UI.Modals
 
             // Spoken Line Subtitle Bar (Bottom Center-Left, clear of choices)
             string quote = string.IsNullOrEmpty(_currentDialogueText) ? GetDefaultGreeting() : _currentDialogueText;
-            SpeakCurrentLine(quote);
+            if (Event.current != null && Event.current.type == EventType.Repaint)
+            {
+                SpeakCurrentLine(quote);
+            }
 
             // Compact safe layout so dialogue choices & subtitle text never clip or collide on short Game views
             float choiceW = Mathf.Min(360f, Screen.width * 0.34f);
@@ -656,7 +660,8 @@ namespace TomorrowsCrime.UI.Modals
                 return;
             }
 
-            _scrollPos = GUILayout.BeginScrollView(_scrollPos, GUILayout.Height(148f));
+            float evidenceScrollH = Mathf.Clamp(Screen.height * 0.22f, 80f, 148f);
+            _scrollPos = GUILayout.BeginScrollView(_scrollPos, GUILayout.Height(evidenceScrollH));
             foreach (var clue in discoveredClues)
             {
                 GUILayout.BeginHorizontal();

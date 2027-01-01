@@ -8,7 +8,7 @@ using TomorrowsCrime.UI.Styling;
 namespace TomorrowsCrime.Player
 {
     /// <summary>
-    /// Plays a dramatic 5.5-second crime-scene camera sweep over the victim's body
+    /// Plays a dramatic 11.0-second crime-scene camera sweep over the victim's body
     /// at the beginning of each round, presenting the case title, victim identity,
     /// and preexisting scene briefing before handing control to the player.
     /// Can be skipped at any moment with Space, Escape, or Left Mouse Click.
@@ -148,11 +148,31 @@ namespace TomorrowsCrime.Player
                 fov = Mathf.Lerp(50f, 60f, smooth);
             }
 
-            // Prevent camera from clipping into doors, walls, or NPCs
-            if (Physics.Linecast(lookTarget, desiredCamPos, out RaycastHit hit, ~0, QueryTriggerInteraction.Ignore))
+            // Prevent camera from clipping into doors or walls (ignore player, victim & NPC colliders)
+            var hits = Physics.RaycastAll(lookTarget, (desiredCamPos - lookTarget).normalized, Vector3.Distance(lookTarget, desiredCamPos), ~0, QueryTriggerInteraction.Ignore);
+            float nearestDist = float.MaxValue;
+            Vector3 nearestPoint = Vector3.zero;
+            bool foundObstacle = false;
+            for (int i = 0; i < hits.Length; i++)
             {
-                Vector3 dirToLook = (lookTarget - hit.point).normalized;
-                desiredCamPos = hit.point + dirToLook * 0.28f;
+                var h = hits[i];
+                if (h.collider == null) continue;
+                Transform tr = h.collider.transform;
+                if (_playerController != null && (tr == _playerController.transform || tr.IsChildOf(_playerController.transform))) continue;
+                if (tr.GetComponentInParent<TomorrowsCrime.NPC.NPCController>() != null) continue;
+                if (tr.name.IndexOf("Victim", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    (tr.parent != null && tr.parent.name.IndexOf("Victim", System.StringComparison.OrdinalIgnoreCase) >= 0)) continue;
+                if (h.distance < nearestDist)
+                {
+                    nearestDist = h.distance;
+                    nearestPoint = h.point;
+                    foundObstacle = true;
+                }
+            }
+            if (foundObstacle)
+            {
+                Vector3 dirToLook = (lookTarget - nearestPoint).normalized;
+                desiredCamPos = nearestPoint + dirToLook * 0.28f;
             }
 
             _cinematicCamera.transform.position = desiredCamPos;
@@ -189,7 +209,7 @@ namespace TomorrowsCrime.Player
             _isPlaying = false;
             IsAnyPlaying = false;
 
-            if (restoreState)
+            if (restoreState && !TomorrowsCrime.UI.Intro.StoryIntroVideoController.IsPlayingIntro)
             {
                 bool inGameplay = UIManager.Instance == null || UIManager.Instance.CurrentState == UIState.InGameHUD;
                 if (_playerController != null)

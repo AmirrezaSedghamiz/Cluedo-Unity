@@ -89,9 +89,9 @@ namespace TomorrowsCrime.UI.HUD
                 return;
             }
             var uiMgr = UIManager.Instance;
-            if (uiMgr != null && uiMgr.CurrentState != UIState.InGameHUD && uiMgr.CurrentState != UIState.EvidenceDetailModal)
+            if (uiMgr != null && uiMgr.CurrentState != UIState.InGameHUD)
             {
-                return; // Suppress HUD during full-screen modals, pause menu, and dossier workspace
+                return; // Suppress HUD during full-screen modals, pause menu, evidence inspection, and dossier workspace
             }
 
             DrawMinimalistTopBar();
@@ -484,11 +484,12 @@ namespace TomorrowsCrime.UI.HUD
                 ? InvestigationKnowledgeService.Instance.EvidenceCount
                 : 0;
 
-            float width = 260f;
+            float availableW = Mathf.Max(200f, Screen.width - 52f);
+            float pillWidth = Mathf.Min(260f, availableW * 0.44f);
             float height = 34f;
-            float x = Screen.width - width - 20f;
+            float x = Screen.width - pillWidth - 20f;
             float y = Screen.height - height - 16f;
-            Rect pillRect = new Rect(x, y, width, height);
+            Rect pillRect = new Rect(x, y, pillWidth, height);
 
             UITheme.DrawShadow(pillRect, 3f, 0.40f);
             UITheme.DrawSolidRect(pillRect, new Color(UITheme.ObsidianSurface.r, UITheme.ObsidianSurface.g, UITheme.ObsidianSurface.b, 0.92f));
@@ -533,7 +534,7 @@ namespace TomorrowsCrime.UI.HUD
                 : $"<color=#{(watchOn ? activeHex : idleHex)}>{tTag} Watch</color>";
 
             int rawToolChars = fTag.Length + mTag.Length + tTag.Length + (LocalizationManager.IsPersian ? 28 : 26);
-            float toolWidth = Mathf.Clamp(rawToolChars * 7.8f + 36f, 320f, Mathf.Min(520f, Screen.width - width - 56f));
+            float toolWidth = Mathf.Clamp(rawToolChars * 7.8f + 36f, 200f, Mathf.Max(200f, Mathf.Min(520f, x - 32f)));
             Rect toolRect = new Rect(20f, Screen.height - height - 16f, toolWidth, height);
             UITheme.DrawShadow(toolRect, 3f, 0.38f);
             UITheme.DrawSolidRect(toolRect, new Color(UITheme.ObsidianSurface.r, UITheme.ObsidianSurface.g, UITheme.ObsidianSurface.b, 0.90f));

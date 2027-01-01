@@ -1558,20 +1558,24 @@ namespace TomorrowsCrime.Tests.EditMode
         public void Elevator_CabinDoorwayFacesWestAndButtonsNotBlocked()
         {
             var testRoot = new GameObject("TestRoot_ElevFlip");
-            var rooms = HotelLayoutTemplate.CreateMeridianHouseLayout();
-            var mats = new Dictionary<string, Material>();
-            var hotel = HotelBuilder.BuildHotelEnvironment(testRoot.transform, rooms, mats);
-
-            var cabin = hotel.transform.Find("Hotel_ArtDecoElevator/Elevator_Cabin");
-            Assert.IsNotNull(cabin);
-            var visual = cabin.Find("Cabin_BlenderArtDeco");
-            if (visual != null)
+            try
             {
+                var rooms = HotelLayoutTemplate.CreateMeridianHouseLayout();
+                var mats = new Dictionary<string, Material>();
+                var hotel = HotelBuilder.BuildHotelEnvironment(testRoot.transform, rooms, mats);
+
+                var cabin = hotel.transform.Find("Hotel_ArtDecoElevator/Elevator_Cabin");
+                Assert.IsNotNull(cabin);
+                var visual = cabin.Find("Cabin_BlenderArtDeco");
+                Assert.IsNotNull(visual, "Cabin_BlenderArtDeco visual must exist.");
                 Assert.AreEqual(180f, visual.localEulerAngles.y, 0.5f,
                     "Cabin_BlenderArtDeco must be rotated 180 deg Y so the doorway opens West (-X) and mirror sits on East (+X).");
+                Assert.IsNotNull(cabin.GetComponent<ElevatorCabinMirror>(), "Cabin must have live planar mirror component.");
             }
-            Assert.IsNotNull(cabin.GetComponent<ElevatorCabinMirror>(), "Cabin must have live planar mirror component.");
-            Object.DestroyImmediate(testRoot);
+            finally
+            {
+                Object.DestroyImmediate(testRoot);
+            }
         }
 
         [Test]
@@ -1737,24 +1741,29 @@ namespace TomorrowsCrime.Tests.EditMode
             // 3. Verify NONE of the 3 guidance tiers EVER leak the killer's identity (anti-spoiler Cluedo balance)
             InvestigationKnowledgeService.Instance.Clear();
             var accGo = new GameObject("Test_CaseAccusationService");
-            var accSvc = accGo.AddComponent<CaseAccusationService>();
-            accSvc.SetGroundTruth(inv.GroundTruth);
+            try
+            {
+                var accSvc = accGo.AddComponent<CaseAccusationService>();
+                accSvc.SetGroundTruth(inv.GroundTruth);
 
-            string tier1 = CaseGuidanceService.GetGentleNudge();
-            string tier2 = CaseGuidanceService.GetFocusedLeadHint();
-            string tier3 = CaseGuidanceService.GetDeductionSynthesis();
+                string tier1 = CaseGuidanceService.GetGentleNudge();
+                string tier2 = CaseGuidanceService.GetFocusedLeadHint();
+                string tier3 = CaseGuidanceService.GetDeductionSynthesis();
 
-            Assert.IsFalse(string.IsNullOrWhiteSpace(tier1));
-            Assert.IsFalse(string.IsNullOrWhiteSpace(tier2));
-            Assert.IsFalse(string.IsNullOrWhiteSpace(tier3));
+                Assert.IsFalse(string.IsNullOrWhiteSpace(tier1));
+                Assert.IsFalse(string.IsNullOrWhiteSpace(tier2));
+                Assert.IsFalse(string.IsNullOrWhiteSpace(tier3));
 
-            string culpritName = inv.GroundTruth.CulpritName;
-            Assert.IsFalse(tier1.Contains(culpritName), $"Tier 1 hint leaked culprit '{culpritName}': {tier1}");
-            Assert.IsFalse(tier2.Contains(culpritName), $"Tier 2 hint leaked culprit '{culpritName}': {tier2}");
-            Assert.IsFalse(tier3.Contains(culpritName), $"Tier 3 hint leaked culprit '{culpritName}': {tier3}");
-
-            Object.DestroyImmediate(accGo);
-            InvestigationKnowledgeService.Instance.Clear();
+                string culpritName = inv.GroundTruth.CulpritName;
+                Assert.IsFalse(tier1.Contains(culpritName), $"Tier 1 hint leaked culprit '{culpritName}': {tier1}");
+                Assert.IsFalse(tier2.Contains(culpritName), $"Tier 2 hint leaked culprit '{culpritName}': {tier2}");
+                Assert.IsFalse(tier3.Contains(culpritName), $"Tier 3 hint leaked culprit '{culpritName}': {tier3}");
+            }
+            finally
+            {
+                Object.DestroyImmediate(accGo);
+                InvestigationKnowledgeService.Instance.Clear();
+            }
         }
 
         [Test]
@@ -1819,7 +1828,7 @@ namespace TomorrowsCrime.Tests.EditMode
             string faPath = TomorrowsCrime.UI.Intro.StoryIntroVideoController.GetVideoFilePath(TomorrowsCrime.Localization.GameLanguage.Persian);
             Assert.IsTrue(System.IO.File.Exists(faPath), $"Missing Persian story intro cinematic video at '{faPath}'.");
             var faInfo = new System.IO.FileInfo(faPath);
-            Assert.Greater(faInfo.Length, 5 * 1024 * 1024, "Persian story intro cinematic MP4 must be a valid HD film (> 5 MB).");
+            Assert.Greater(faInfo.Length, 10L * 1024L * 1024L, "Persian story intro cinematic MP4 must be a valid HD film (> 10 MB).");
         }
 
         [Test]
@@ -1907,13 +1916,11 @@ namespace TomorrowsCrime.Tests.EditMode
                     $"Floor 3 EastVoidRailing must stay clear of Flight_Floor2_to_3 arrival (Z <= -0.95), got minZ={voidCol.bounds.min.z:F2}.");
 
                 // 3. Verify Floor 1 GuardRailing ends cleanly at or west of X=10.15 for wide elevator-to-stairs passage
-                if (floor1GuardRail != null)
-                {
-                    var gCol = floor1GuardRail.GetComponentInChildren<BoxCollider>(true);
-                    Assert.IsNotNull(gCol);
-                    Assert.LessOrEqual(gCol.bounds.max.x, 10.25f,
-                        $"Floor 1 GuardRailing must leave wide passage to elevator, got maxX={gCol.bounds.max.x:F2}.");
-                }
+                Assert.IsNotNull(floor1GuardRail, "Floor 1 StairAtrium_GuardRailing must exist.");
+                var gCol = floor1GuardRail.GetComponentInChildren<BoxCollider>(true);
+                Assert.IsNotNull(gCol);
+                Assert.LessOrEqual(gCol.bounds.max.x, 10.25f,
+                    $"Floor 1 GuardRailing must leave wide passage to elevator, got maxX={gCol.bounds.max.x:F2}.");
 
                 // 4. Verify Billiards Room & Music Salon upgraded furniture spawned cleanly
                 bool hasCueRack = false, hasClubBar = false, hasGrandPiano = false, hasGramophone = false;
@@ -2217,8 +2224,6 @@ namespace TomorrowsCrime.Tests.EditMode
 
                 string introFaPath = System.IO.Path.Combine(Application.streamingAssetsPath, "Videos", "Intro_Story_Cinematic_FA.mp4");
                 Assert.IsTrue(System.IO.File.Exists(introFaPath), "Missing Intro_Story_Cinematic_FA.mp4.");
-                Assert.Greater(new System.IO.FileInfo(introFaPath).Length, 10L * 1024L * 1024L,
-                    "Intro_Story_Cinematic_FA.mp4 should be > 10 MB.");
             }
             finally
             {
@@ -2447,6 +2452,85 @@ namespace TomorrowsCrime.Tests.EditMode
             }
             finally
             {
+                TomorrowsCrime.Localization.LocalizationManager.SetLanguage(prevLang);
+                Object.DestroyImmediate(testRoot);
+            }
+        }
+
+        [Test]
+        public void AuditRegressions_GuidanceLocalizationShaperAndDoorSyncAreFixed()
+        {
+            var prevLang = TomorrowsCrime.Localization.LocalizationManager.CurrentLanguage;
+            var testRoot = new GameObject("TestRoot_AuditRegressions");
+            try
+            {
+                // 1. Pre-populated baseline crime scene facts must NOT auto-complete CaseGuidanceService pillars
+                var inv = GenerationPipeline.GenerateInvestigation(InvestigationSeed.FromCode("TC-AUD01"));
+                var accGo = new GameObject("Test_AccSvc");
+                accGo.transform.SetParent(testRoot.transform);
+                var accSvc = accGo.AddComponent<CaseAccusationService>();
+                accSvc.SetGroundTruth(inv.GroundTruth);
+
+                InvestigationKnowledgeService.Instance.Clear();
+                CrimeSceneBuilder.PrepopulateCrimeSceneFacts(inv.GroundTruth);
+                var snap = CaseGuidanceService.EvaluateProgress();
+                Assert.AreEqual(0, snap.CompletedPillars, "Pre-populated dispatch/forensics must not auto-complete pillars.");
+                Assert.AreEqual(0, snap.SuspectsQuestioned, "Detective Arrival observation must not count as a questioned suspect.");
+
+                // 2. GetEvidenceAnalysis must never name suspects directly (Chef Marcel / Otto)
+                var cleaverDef = ScriptableObject.CreateInstance<EvidenceDefinition>();
+                cleaverDef.Initialize("evidence_cleaver", "Heavy Meat Cleaver", "Test", "Test", "Weapons");
+                string cleaverAnalysis = CaseGuidanceService.GetEvidenceAnalysis(cleaverDef);
+                Assert.IsFalse(cleaverAnalysis.Contains("Chef Marcel"), $"Cleaver analysis leaked name: {cleaverAnalysis}");
+                Object.DestroyImmediate(cleaverDef);
+
+                var wrenchDef = ScriptableObject.CreateInstance<EvidenceDefinition>();
+                wrenchDef.Initialize("evidence_wrench", "Steel Pipe Wrench", "Test", "Test", "Tools");
+                string wrenchAnalysis = CaseGuidanceService.GetEvidenceAnalysis(wrenchDef);
+                Assert.IsFalse(wrenchAnalysis.Contains("Otto"), $"Wrench analysis leaked name: {wrenchAnalysis}");
+                Object.DestroyImmediate(wrenchDef);
+
+                // 3. LocalizationManager prompt matching & word boundaries
+                TomorrowsCrime.Localization.LocalizationManager.SetLanguage(TomorrowsCrime.Localization.GameLanguage.Persian);
+                Assert.IsTrue(TomorrowsCrime.Localization.LocalizationManager.TranslateText("Switch Off Banker's Lamp [E]").Contains("خاموش کردن"));
+                Assert.AreEqual("زدن زنگ پذیرش [E]", TomorrowsCrime.Localization.LocalizationManager.TranslateText("Ring Reception Service Bell [E]"));
+                Assert.IsTrue(TomorrowsCrime.Localization.LocalizationManager.TranslateText("Search Desk Drawer [E]").Contains("جست‌وجو"));
+                Assert.IsTrue(TomorrowsCrime.Localization.LocalizationManager.TranslateText("doorway clamp").Contains("doorway"),
+                    "Word boundary must prevent corrupting 'doorway'/'clamp'.");
+
+                // 4. Tatweel idempotency after ClearCache
+                string tatweelSample = "پرونـده هتل";
+                string shapedOnce = TomorrowsCrime.Localization.PersianTextShaper.Shape(tatweelSample);
+                TomorrowsCrime.Localization.PersianTextShaper.ClearCache();
+                Assert.AreEqual(shapedOnce, TomorrowsCrime.Localization.PersianTextShaper.Shape(shapedOnce),
+                    "PersianTextShaper must remain idempotent with Tatweel after cache flush.");
+
+                // 5. InteractableDoor.SetStateImmediate keeps hinge angle and NavObstacle synchronized
+                var doorGo = new GameObject("TestDoor_Sync");
+                doorGo.transform.SetParent(testRoot.transform);
+                var hinge = new GameObject("Hinge_Left").transform;
+                hinge.SetParent(doorGo.transform);
+                var door = doorGo.AddComponent<InteractableDoor>();
+                door.EnsureNavObstacle();
+                door.SetStateImmediate(DoorLockState.Unlocked, DoorOpenState.Open);
+                Assert.AreEqual(DoorOpenState.Open, door.OpenStateProp);
+                Assert.IsFalse(door.NavObstacle.enabled);
+                door.ToggleOpen();
+                Assert.AreEqual(DoorOpenState.Closed, door.OpenStateProp);
+                Assert.IsTrue(door.NavObstacle.enabled);
+
+                // 6. UIManager.SetState clears sticky IsTypingInField
+                var uiGo = new GameObject("Test_UIMgr");
+                uiGo.transform.SetParent(testRoot.transform);
+                var uiMgr = uiGo.AddComponent<TomorrowsCrime.UI.Core.UIManager>();
+                uiMgr.SetState(TomorrowsCrime.UI.Core.UIState.InvestigationNotebook);
+                uiMgr.IsTypingInField = true;
+                uiMgr.SetState(TomorrowsCrime.UI.Core.UIState.InGameHUD);
+                Assert.IsFalse(uiMgr.IsTypingInField, "UIManager.SetState must clear sticky IsTypingInField.");
+            }
+            finally
+            {
+                InvestigationKnowledgeService.Instance.Clear();
                 TomorrowsCrime.Localization.LocalizationManager.SetLanguage(prevLang);
                 Object.DestroyImmediate(testRoot);
             }
@@ -2717,6 +2801,175 @@ namespace TomorrowsCrime.Tests.EditMode
             {
                 TomorrowsCrime.Settings.InputBindings.ResetToDefaults();
                 TomorrowsCrime.Localization.LocalizationManager.SetLanguage(prevLang);
+            }
+        }
+
+        [Test]
+        public void RealHumanVoices_AllCastHaveGenderMatchedRealAudioClipsAndIntentClassification()
+        {
+            Assert.IsTrue(TomorrowsCrime.Audio.NPCTextToSpeechService.UseRealHumanVoiceSfx,
+                "Real human dubber voice SFX must be enabled by default (not AI TTS).");
+
+            string realVoicesDir = System.IO.Path.Combine(Application.dataPath, "_Project", "Resources", "Audio", "RealVoices");
+            Assert.IsTrue(System.IO.Directory.Exists(realVoicesDir), $"Missing RealVoices directory: {realVoicesDir}");
+
+            string[] banks = { "male_distinguished", "male_expressive", "female_bright", "female_mature" };
+            foreach (string bank in banks)
+            {
+                string bankDir = System.IO.Path.Combine(realVoicesDir, bank);
+                Assert.IsTrue(System.IO.Directory.Exists(bankDir), $"Missing actor bank folder: {bankDir}");
+                var rawFiles = System.IO.Directory.GetFiles(bankDir);
+                var audioFiles = new List<string>();
+                for (int i = 0; i < rawFiles.Length; i++)
+                {
+                    if (!rawFiles[i].EndsWith(".meta", System.StringComparison.OrdinalIgnoreCase))
+                        audioFiles.Add(rawFiles[i]);
+                }
+                Assert.GreaterOrEqual(audioFiles.Count, 8, $"Bank '{bank}' should contain >= 8 real human clips, found {audioFiles.Count}.");
+
+                foreach (string file in audioFiles)
+                {
+                    Assert.IsTrue(System.IO.File.Exists(file + ".meta"), $"Missing Unity .meta for {file}");
+                    byte[] bytes = System.IO.File.ReadAllBytes(file);
+                    Assert.Greater(bytes.Length, 1500, $"Audio file too small: {file}");
+                    string hdr = System.Text.Encoding.ASCII.GetString(bytes, 0, Mathf.Min(4, bytes.Length));
+                    bool validHeader = hdr == "OggS" || hdr == "RIFF" || hdr.StartsWith("ID3") ||
+                                       (bytes[0] == 0xFF && (bytes[1] & 0xE0) == 0xE0);
+                    Assert.IsTrue(validHeader, $"Invalid audio header '{hdr}' for {file}");
+                }
+            }
+
+            var femaleIds = new HashSet<string>
+            {
+                "npc_receptionist_celeste", "npc_maid_clara", "npc_madame_valerie", "npc_journalist_monroe"
+            };
+            string[] allCast =
+            {
+                "npc_receptionist_celeste", "npc_maid_clara", "npc_madame_valerie", "npc_journalist_monroe",
+                "npc_lord_harrington", "npc_manager_adler", "npc_dr_sterling", "npc_concierge_pierre",
+                "npc_police_vance", "npc_chef_marcel", "npc_engineer_otto", "npc_police_miller",
+                "npc_police_hayes", "npc_assistant_arthur"
+            };
+
+            foreach (string id in allCast)
+            {
+                var cast = TomorrowsCrime.Audio.NPCTextToSpeechService.GetRealHumanVoiceCast(id, NPCRole.Concierge);
+                bool expectedFemale = femaleIds.Contains(id);
+                bool actualFemale = cast.ActorBank.StartsWith("female_", System.StringComparison.Ordinal);
+                Assert.AreEqual(expectedFemale, actualFemale, $"Gender mismatch for '{id}' -> '{cast.ActorBank}'.");
+                Assert.GreaterOrEqual(cast.PitchMultiplier, 0.90f, $"Pitch too low for '{id}'.");
+                Assert.LessOrEqual(cast.PitchMultiplier, 1.10f, $"Pitch too high for '{id}'.");
+
+                string p1 = TomorrowsCrime.Audio.NPCTextToSpeechService.SelectRealHumanVoiceResourcePath(id, NPCRole.Concierge, "Good evening, Detective.");
+                string p2 = TomorrowsCrime.Audio.NPCTextToSpeechService.SelectRealHumanVoiceResourcePath(id, NPCRole.Concierge, "Good evening, Detective.");
+                Assert.IsFalse(string.IsNullOrEmpty(p1), $"No real voice clip selected for '{id}'.");
+                Assert.AreNotEqual(p1, p2, $"Expected anti-repetition rotation for '{id}' greetings.");
+            }
+
+            Assert.AreEqual(TomorrowsCrime.Audio.NPCTextToSpeechService.VoiceSfxIntent.Greeting,
+                TomorrowsCrime.Audio.NPCTextToSpeechService.ClassifyVoiceIntent("Bonsoir, Detective."));
+            Assert.AreEqual(TomorrowsCrime.Audio.NPCTextToSpeechService.VoiceSfxIntent.Greeting,
+                TomorrowsCrime.Audio.NPCTextToSpeechService.ClassifyVoiceIntent("سلام کارآگاه، شب بخیر"));
+            Assert.AreEqual(TomorrowsCrime.Audio.NPCTextToSpeechService.VoiceSfxIntent.Question,
+                TomorrowsCrime.Audio.NPCTextToSpeechService.ClassifyVoiceIntent("What did you find in Suite 102?"));
+            Assert.AreEqual(TomorrowsCrime.Audio.NPCTextToSpeechService.VoiceSfxIntent.Surprised,
+                TomorrowsCrime.Audio.NPCTextToSpeechService.ClassifyVoiceIntent("Impossible! What?!"));
+            Assert.AreEqual(TomorrowsCrime.Audio.NPCTextToSpeechService.VoiceSfxIntent.NervousSigh,
+                TomorrowsCrime.Audio.NPCTextToSpeechService.ClassifyVoiceIntent("O-oh... please excuse the mess."));
+            Assert.AreEqual(TomorrowsCrime.Audio.NPCTextToSpeechService.VoiceSfxIntent.Thinking,
+                TomorrowsCrime.Audio.NPCTextToSpeechService.ClassifyVoiceIntent("Hmm, check the forensic ledger."));
+            Assert.AreEqual(TomorrowsCrime.Audio.NPCTextToSpeechService.VoiceSfxIntent.WarmAgreement,
+                TomorrowsCrime.Audio.NPCTextToSpeechService.ClassifyVoiceIntent("Certainly, thank you."));
+        }
+
+        [Test]
+        public void ChairSitting_SafeStateMachineYawClampClearanceAndAllSeatTypesConfigured()
+        {
+            var testRoot = new GameObject("TestRoot_ChairSitting");
+            try
+            {
+                var rooms = HotelLayoutTemplate.CreateMeridianHouseLayout();
+                var mats = new Dictionary<string, Material>();
+                var hotel = HotelBuilder.BuildHotelEnvironment(testRoot.transform, rooms, mats);
+
+                var seats = hotel.GetComponentsInChildren<InteractableSeat>(true);
+                Assert.GreaterOrEqual(seats.Length, 8, "Hotel must configure armchairs, sofas, and barstools as InteractableSeat.");
+
+                bool foundArmchair = false, foundSofa = false, foundBarstool = false;
+                foreach (var s in seats)
+                {
+                    if (s.SeatDisplayName.Contains("Armchair"))
+                    {
+                        foundArmchair = true;
+                        Assert.Less(s.SeatedYawLimit, 150f, "Armchairs must clamp yaw to avoid clipping through backrest.");
+                    }
+                    else if (s.SeatDisplayName.Contains("Sofa"))
+                    {
+                        foundSofa = true;
+                        Assert.Greater(s.SeatHalfWidth, 0.5f, "Chesterfield sofas must allow multi-cushion sitting.");
+                    }
+                    else if (s.SeatDisplayName.Contains("Barstool"))
+                    {
+                        foundBarstool = true;
+                        Assert.GreaterOrEqual(s.SeatedYawLimit, 179f, "Backless barstools must allow 360-degree swivel.");
+                    }
+                }
+                Assert.IsTrue(foundArmchair, "Expected at least one armchair InteractableSeat.");
+                Assert.IsTrue(foundSofa, "Expected at least one Chesterfield sofa InteractableSeat.");
+                Assert.IsTrue(foundBarstool, "Expected at least one barstool InteractableSeat.");
+
+                // Isolated clearance test: floor + chair + table directly blocking front stand point (+Z = 0.92)
+                var scene = new GameObject("SeatClearanceFixture");
+                scene.transform.SetParent(testRoot.transform, false);
+
+                var floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                floor.transform.SetParent(scene.transform, false);
+                floor.transform.position = new Vector3(0f, -0.1f, 0f);
+                floor.transform.localScale = new Vector3(12f, 0.2f, 12f);
+
+                var chair = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                chair.transform.SetParent(scene.transform, false);
+                chair.transform.position = new Vector3(0f, 0.45f, 0f);
+                chair.transform.localScale = new Vector3(0.8f, 0.9f, 0.8f);
+                var seatComp = chair.AddComponent<InteractableSeat>();
+                seatComp.Configure("Test Armchair", new Vector3(0f, 0.0f, 0.08f), new Vector3(0f, 0f, 0.92f), 0.78f, 105f, 0f);
+
+                var blockingTable = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                blockingTable.transform.SetParent(scene.transform, false);
+                blockingTable.transform.position = new Vector3(0f, 0.45f, 1.0f);
+                blockingTable.transform.localScale = new Vector3(1.1f, 0.9f, 0.7f);
+
+                var playerGo = new GameObject("TestPlayer");
+                playerGo.transform.SetParent(scene.transform, false);
+                playerGo.transform.position = new Vector3(0.9f, 0.02f, 0.7f);
+                var cc = playerGo.AddComponent<CharacterController>();
+                cc.height = 2.0f;
+                cc.radius = 0.35f;
+                cc.center = new Vector3(0f, 1.0f, 0f);
+                var player = playerGo.AddComponent<TomorrowsCrime.Player.PlayerController>();
+
+                Physics.SyncTransforms();
+
+                bool foundClear = seatComp.TryFindSafeStandPosition(
+                    playerGo.transform, seatComp.LocalSeatOffset, playerGo.transform.position, out Vector3 safeStand);
+                Assert.IsTrue(foundClear, "Expected a clear fallback exit around table-blocked chair.");
+                Vector3 directBlockedFront = chair.transform.TransformPoint(new Vector3(0f, 0f, 0.92f));
+                float distFromBlocked = Vector2.Distance(
+                    new Vector2(safeStand.x, safeStand.z),
+                    new Vector2(directBlockedFront.x, directBlockedFront.z));
+                Assert.Greater(distFromBlocked, 0.35f, "Safe stand position must avoid the table-blocked front point.");
+
+                seatComp.Interact(playerGo);
+                Assert.IsTrue(player.IsSeated, "Player should enter seated state after Interact.");
+                Assert.IsFalse(cc.enabled, "CharacterController must be disabled while seated.");
+
+                player.ForceStandUpImmediate();
+                Assert.IsFalse(player.IsSeated, "ForceStandUpImmediate must clear seated state.");
+                Assert.IsTrue(cc.enabled, "ForceStandUpImmediate must re-enable CharacterController.");
+            }
+            finally
+            {
+                Object.DestroyImmediate(testRoot);
             }
         }
     }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using UnityEngine;
 using TomorrowsCrime.Settings;
 
@@ -124,7 +125,11 @@ namespace TomorrowsCrime.Localization
             if (s.EndsWith("Knock on Door", StringComparison.OrdinalIgnoreCase))
                 return $"{knockTag} در زدن روی در";
             if (s.EndsWith("Stand Up", StringComparison.OrdinalIgnoreCase))
+            {
+                if (s.IndexOf("WASD", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return $"[{jumpLbl} / {interactLbl} / WASD] بلند شدن";
                 return $"[{jumpLbl} / {interactLbl} / {fwdLbl}] بلند شدن";
+            }
             if (s.Contains("Set Down") && s.Contains("Throw"))
                 return $"[LMB] پرتاب  •  [RMB / {dropLbl}] زمین گذاشتن  •  [Scroll] فاصله";
             if (s.StartsWith(grabTag + " Pick Up ", StringComparison.OrdinalIgnoreCase))
@@ -147,8 +152,10 @@ namespace TomorrowsCrime.Localization
             // Interaction prompt patterns
             if (s.StartsWith("Question ", StringComparison.OrdinalIgnoreCase))
                 return "گفت‌وگو با " + TranslateProperName(s.Substring("Question ".Length));
+            if (s.StartsWith("Consult Partner ", StringComparison.OrdinalIgnoreCase))
+                return $"مشورت با همکار {TranslateProperName(s.Substring("Consult Partner ".Length).Replace(interactTag, "").Replace("[E]", "").Trim())} {interactTag}";
             if (s.StartsWith("Consult ", StringComparison.OrdinalIgnoreCase))
-                return "مشورت با " + TranslateProperName(s.Substring("Consult ".Length));
+                return $"مشورت با {TranslateProperName(s.Substring("Consult ".Length).Replace(interactTag, "").Replace("[E]", "").Trim())} {interactTag}";
             if (s.StartsWith("Examine ", StringComparison.OrdinalIgnoreCase))
                 return "بررسی " + TranslateDynamicTerms(s.Substring("Examine ".Length));
             if (s.StartsWith("Inspect ", StringComparison.OrdinalIgnoreCase))
@@ -158,19 +165,68 @@ namespace TomorrowsCrime.Localization
             if (s.StartsWith("Close ", StringComparison.OrdinalIgnoreCase))
                 return "بستن " + TranslateDynamicTerms(s.Substring("Close ".Length));
             if (s.StartsWith("Unlock ", StringComparison.OrdinalIgnoreCase))
-                return "باز کردن قفل " + TranslateDynamicTerms(s.Substring("Unlock ".Length));
+                return "باز کردن قفل " + TranslateDynamicTerms(s.Substring("Unlock ".Length).Replace("(Using Keycard)", "(با کارت کلید)"));
+            if (s.StartsWith("Switch Off ", StringComparison.OrdinalIgnoreCase))
+                return "خاموش کردن " + TranslateDynamicTerms(s.Substring("Switch Off ".Length));
+            if (s.StartsWith("Switch On ", StringComparison.OrdinalIgnoreCase))
+                return "روشن کردن " + TranslateDynamicTerms(s.Substring("Switch On ".Length));
+            if (s.StartsWith("Switch Lamp", StringComparison.OrdinalIgnoreCase) || s.StartsWith("Toggle Lamp", StringComparison.OrdinalIgnoreCase))
+                return $"روشن/خاموش کردن چراغ {interactTag}";
+            if (s.StartsWith("Ring Reception", StringComparison.OrdinalIgnoreCase))
+                return $"زدن زنگ پذیرش {interactTag}";
+            if (s.StartsWith("Seated in ", StringComparison.OrdinalIgnoreCase))
+                return "نشسته روی " + TranslateDynamicTerms(s.Substring("Seated in ".Length));
+            if (s.StartsWith("Sit in ", StringComparison.OrdinalIgnoreCase))
+                return "نشستن روی " + TranslateDynamicTerms(s.Substring("Sit in ".Length));
+            if (s.StartsWith("Sit ", StringComparison.OrdinalIgnoreCase))
+                return $"نشستن {interactTag}";
+            if (s.Equals("[Space / E / W] Stand Up", StringComparison.OrdinalIgnoreCase) ||
+                s.StartsWith("Stand Up", StringComparison.OrdinalIgnoreCase))
+                return $"بلند شدن [{jumpLbl} / {interactLbl}]";
+            if (s.Equals("Elevator Button", StringComparison.OrdinalIgnoreCase))
+                return "دکمه آسانسور";
+            if (s.StartsWith("Elevator En Route to Floor ", StringComparison.OrdinalIgnoreCase))
+                return "آسانسور در حال حرکت به طبقه " + s.Substring("Elevator En Route to Floor ".Length).TrimEnd('.');
+            if (s.StartsWith("Heading to Floor ", StringComparison.OrdinalIgnoreCase))
+                return "حرکت به طبقه " + TranslateDynamicTerms(s.Substring("Heading to Floor ".Length));
+            if (s.StartsWith("Go to Floor ", StringComparison.OrdinalIgnoreCase))
+                return "رفتن به طبقه " + TranslateDynamicTerms(s.Substring("Go to Floor ".Length));
+            if (s.StartsWith("Queue Floor ", StringComparison.OrdinalIgnoreCase))
+                return "رزرو طبقه " + TranslateDynamicTerms(s.Substring("Queue Floor ".Length));
             if (s.StartsWith("Call Elevator", StringComparison.OrdinalIgnoreCase))
                 return $"فراخوانی آسانسور {interactTag}";
             if (s.StartsWith("Press Floor ", StringComparison.OrdinalIgnoreCase))
                 return "رفتن به طبقه " + s.Substring("Press Floor ".Length);
-            if (s.StartsWith("Ring Reception", StringComparison.OrdinalIgnoreCase))
-                return $"زدن زنگ پذیرش {interactTag}";
-            if (s.StartsWith("Switch Lamp", StringComparison.OrdinalIgnoreCase) || s.StartsWith("Toggle Lamp", StringComparison.OrdinalIgnoreCase))
-                return $"روشن/خاموش کردن چراغ {interactTag}";
-            if (s.StartsWith("Sit ", StringComparison.OrdinalIgnoreCase))
-                return $"نشستن {interactTag}";
-            if (s.StartsWith("Stand Up", StringComparison.OrdinalIgnoreCase))
-                return $"بلند شدن [{jumpLbl} / {interactLbl}]";
+            if (s.StartsWith("Floor ", StringComparison.OrdinalIgnoreCase) && s.Contains("Elevator Here"))
+                return s.Replace("Floor ", "طبقه ").Replace("• Elevator Here", "• آسانسور اینجاست");
+            if (s.StartsWith("Floor ", StringComparison.OrdinalIgnoreCase) && s.Contains("(Current)"))
+                return TranslateDynamicTerms(s.Replace("Floor ", "طبقه ").Replace("(Current)", "(فعلی)"));
+            if (s.StartsWith("Press E to pick up ", StringComparison.OrdinalIgnoreCase))
+                return $"برداشتن {TranslateDynamicTerms(s.Substring("Press E to pick up ".Length))} {interactTag}";
+            if (s.StartsWith("Press E to place ", StringComparison.OrdinalIgnoreCase))
+                return $"گذاشتن {TranslateDynamicTerms(s.Substring("Press E to place ".Length))} {interactTag}";
+            if (s.StartsWith("Pick Up ", StringComparison.OrdinalIgnoreCase))
+                return "برداشتن " + TranslateDynamicTerms(s.Substring("Pick Up ".Length));
+            if (s.StartsWith("[G] Pick Up ", StringComparison.OrdinalIgnoreCase))
+                return "[G] برداشتن " + TranslateDynamicTerms(s.Substring("[G] Pick Up ".Length));
+            if (s.StartsWith("Drop [E]", StringComparison.OrdinalIgnoreCase))
+                return $"رها کردن {interactTag} | پرتاب [کلیک چپ]";
+            if (s.Equals("[K] Knock on Door", StringComparison.OrdinalIgnoreCase))
+                return $"{knockTag} در زدن";
+            if (s.StartsWith("[LMB] Throw", StringComparison.OrdinalIgnoreCase))
+                return "[کلیک چپ] پرتاب • [کلیک راست / Q] زمین گذاشتن • [اسکرول] فاصله";
+            if (s.Equals("DOOR UNLOCKED", StringComparison.OrdinalIgnoreCase))
+                return "در باز شد";
+            if (s.Equals("DOOR LOCKED", StringComparison.OrdinalIgnoreCase))
+                return "در قفل است";
+            if (s.Equals("DOOR KNOCK", StringComparison.OrdinalIgnoreCase))
+                return "تق‌تق در";
+            if (s.Equals("RECEPTION BELL", StringComparison.OrdinalIgnoreCase))
+                return "زنگ پذیرش";
+            if (s.EndsWith(" unlocked using keycard.", StringComparison.OrdinalIgnoreCase))
+                return TranslateDynamicTerms(s.Substring(0, s.Length - " unlocked using keycard.".Length)) + " با کارت کلید باز شد.";
+            if (s.EndsWith(" is bolted shut. Find its keycard or press [K] to knock.", StringComparison.OrdinalIgnoreCase))
+                return $"{TranslateDynamicTerms(s.Substring(0, s.Length - " is bolted shut. Find its keycard or press [K] to knock.".Length))} قفل است. کارت کلید را بیابید یا {knockTag} بزنید.";
             if (s.EndsWith("'s alibi logged in Case Dossier.", StringComparison.OrdinalIgnoreCase))
                 return "اظهارات " + TranslateProperName(s.Substring(0, s.Length - "'s alibi logged in Case Dossier.".Length)) + " در پرونده ثبت شد.";
             if (s.StartsWith("Suspicious activity lead logged by ", StringComparison.OrdinalIgnoreCase))
@@ -322,10 +378,18 @@ namespace TomorrowsCrime.Localization
             s = ReplaceCaseInsensitive(s, "Brass Key", "کلید برنجی");
             s = ReplaceCaseInsensitive(s, "Keycard", "کارت کلید");
             s = ReplaceCaseInsensitive(s, "Locked", "قفل است");
-            s = ReplaceCaseInsensitive(s, "Door", "در");
+            s = Regex.Replace(s, @"\bDoor\b", "در", RegexOptions.IgnoreCase);
             s = ReplaceCaseInsensitive(s, "Drawer", "کشو");
+            s = ReplaceCaseInsensitive(s, "Art Deco Velvet Armchair", "صندلی مخملی آرت‌دکو");
+            s = ReplaceCaseInsensitive(s, "Tufted Chesterfield Sofa", "کاناپه چسترفیلد");
+            s = ReplaceCaseInsensitive(s, "Art Deco Barstool", "چهارپایه بار آرت‌دکو");
+            s = ReplaceCaseInsensitive(s, "Velvet Armchair", "صندلی مخملی");
+            s = Regex.Replace(s, @"\bBarstool\b", "چهارپایه بار", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"\bArmchair\b", "صندلی راحتی", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"\bSofa\b", "کاناپه", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"\bChair\b", "صندلی", RegexOptions.IgnoreCase);
             s = ReplaceCaseInsensitive(s, "Desk Lamp", "چراغ رومیزی");
-            s = ReplaceCaseInsensitive(s, "Lamp", "چراغ");
+            s = Regex.Replace(s, @"\bLamp\b", "چراغ", RegexOptions.IgnoreCase);
             s = ReplaceCaseInsensitive(s, "Ground Floor", "طبقه همکف");
             s = ReplaceCaseInsensitive(s, "First Floor", "طبقه اول");
             s = ReplaceCaseInsensitive(s, "Second Floor", "طبقه دوم");

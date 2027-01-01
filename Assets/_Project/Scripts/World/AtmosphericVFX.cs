@@ -15,6 +15,7 @@ namespace TomorrowsCrime.World
     public static class AtmosphericVFX
     {
         private static Material _cachedMoteMaterial;
+        private static Material _cachedFireplaceParticleMat;
 
         public static GameObject CreateDustMotes(Transform parent, Vector3 position, Vector3 volumeSize)
         {
@@ -102,9 +103,9 @@ namespace TomorrowsCrime.World
             // Rich Linear-calibrated Trilight gradient ambient per Meridian House palette
             // (keeps shadows alive with cool peacock bounce & warm walnut floor bounce)
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.26f, 0.34f, 0.46f);     // Midnight peacock navy fill
-            RenderSettings.ambientEquatorColor = new Color(0.34f, 0.33f, 0.34f); // Crisp legible interior bounce
-            RenderSettings.ambientGroundColor = new Color(0.22f, 0.16f, 0.12f);  // Warm walnut bounce
+            RenderSettings.ambientSkyColor = new Color(0.26f, 0.34f, 0.46f).linear * 0.85f;     // Midnight peacock navy fill
+            RenderSettings.ambientEquatorColor = new Color(0.34f, 0.33f, 0.34f).linear * 0.85f; // Crisp legible interior bounce
+            RenderSettings.ambientGroundColor = new Color(0.22f, 0.16f, 0.12f).linear * 0.85f;  // Warm walnut bounce
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogColor = new Color(0.08f, 0.10f, 0.14f);
@@ -117,8 +118,12 @@ namespace TomorrowsCrime.World
             if (parent != null) root.transform.SetParent(parent, false);
             root.transform.localPosition = localPos;
 
-            Shader spriteShader = Shader.Find("Sprites/Default");
-            Material sharedMat = spriteShader != null ? new Material(spriteShader) { name = "M_FireplaceParticle" } : null;
+            if (_cachedFireplaceParticleMat == null)
+            {
+                Shader spriteShader = Shader.Find("Sprites/Default");
+                if (spriteShader != null) _cachedFireplaceParticleMat = new Material(spriteShader) { name = "M_FireplaceParticle" };
+            }
+            Material sharedMat = _cachedFireplaceParticleMat;
 
             // 1. Warm Rising Ember Sparks
             var emberGo = new GameObject("Fireplace_Embers_PS");
