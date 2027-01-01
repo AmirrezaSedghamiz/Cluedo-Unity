@@ -1,0 +1,25 @@
+Tomorrow's Crime — Real Human Voice Actor Dubbing Credits
+==========================================================
+All 335 spoken dialogue clips (167 English in Resources/Audio/Voices/, 168 Persian in
+Resources/Audio/Voices_FA/) are voice-converted using Seed-VC zero-shot neural voice
+conversion conditioned on 14 acclaimed Public Domain (CC0) human voice-actor reference
+recordings curated by OwenTyme/voice-zero from LibriVox.org.
+
+Cast Reference Voice Actors (CC0 / Public Domain via LibriVox.org & OwenTyme/voice-zero):
+- npc_lord_harrington      : Simon Evers (English, Received Pronunciation)
+- npc_concierge_pierre     : David Clark (English, The Count of Monte Cristo narrator)
+- npc_manager_adler        : Nicholas James Bridgewater (English, Mid-Atlantic)
+- npc_dr_sterling          : Peter Bishop (English, classic mystery narrator)
+- npc_chef_marcel          : Ernst Pattynama (Continental European expressive male)
+- npc_engineer_otto        : Lars Rolander (Swedish / Northern European male)
+- npc_police_vance         : David Jaquay (English, The Memoirs of Sherlock Holmes narrator)
+- npc_police_miller        : Ian Skillen (Scottish mystery narrator)
+- npc_police_hayes         : Padraig O'hIceadha (Irish male narrator)
+- npc_assistant_arthur     : Peter Yearsley (English, London South-East)
+- npc_receptionist_celeste : Ezwa (French-accented female narrator)
+- npc_maid_clara           : Emily Cripps (English gentle female narrator)
+- npc_madame_valerie       : Karen Savage (English RP classic narrator)
+- npc_journalist_monroe    : Jodi Krangle (American expressive voice actress)
+
+Re-dubbing tool: Tools/dub_voices_seedvc.py (Seed-VC zero-shot voice conversion).
+Reference dataset: https://github.com/OwenTyme/voice-zero

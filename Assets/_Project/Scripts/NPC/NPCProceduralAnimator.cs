@@ -48,8 +48,9 @@ namespace TomorrowsCrime.NPC
 
         [Header("Head & Eye Tracking")]
         [SerializeField] private bool enableHeadLookAt = true;
-        [SerializeField] private float lookAtDistance = 6.0f;
-        [SerializeField] private float maxLookAtAngle = 75.0f;
+        [SerializeField] private float lookAtDistance = 8.0f;
+        [SerializeField] private float maxLookAtAngle = 88.0f;
+        [SerializeField] private float proximityBodyTurnDistance = 4.2f;
         [SerializeField] private float maxEyeYaw = 15.0f;
         [SerializeField] private float maxEyePitch = 9.0f;
 
@@ -133,6 +134,8 @@ namespace TomorrowsCrime.NPC
         private NavMeshAgent _agent;
         private NPCController _controller;
         private Transform _playerTransform;
+        private Transform _playerRootTransform;
+        private bool _playerRefIsCamera;
         private Vector3 _lastWorldPos;
         private float _stridePhase;
         private float _currentSpeed;
@@ -141,6 +144,8 @@ namespace TomorrowsCrime.NPC
 
         public NPCEmotion CurrentEmotion => _emotionHoldTimer > 0f ? _activeEmotion : _baseEmotion;
         public bool HasFacialBlendShapes => _faceMesh != null && (_bsOpenAA >= 0 || _bsSmile >= 0);
+        public bool IsLookingAtPlayer { get; private set; }
+        public float LookAtDistance => lookAtDistance;
 
         private void Awake()
         {
@@ -620,69 +625,131 @@ namespace TomorrowsCrime.NPC
 
         private void UpdateHeadLookAt()
         {
-            if (!enableHeadLookAt || _headTransform == null) return;
+            if (!enableHeadLookAt || _headTransform == null)
+            {
+                IsLookingAtPlayer = false;
+                return;
+            }
 
             if (_attentionTimer > 0f)
             {
+                IsLookingAtPlayer = false;
                 _attentionTimer = Mathf.Max(0f, _attentionTimer - Time.deltaTime);
                 Vector3 toEvent = _attentionWorldPoint - _headTransform.position;
                 if (toEvent.sqrMagnitude > 0.04f)
                 {
-                    Vector3 localEventDir = transform.InverseTransformDirection(toEvent);
-                    if (Vector3.Angle(Vector3.forward, localEventDir) <= 95f)
-                    {
-                        Quaternion eventRot = Quaternion.LookRotation(localEventDir, Vector3.up);
-                        _headTransform.localRotation = Quaternion.Slerp(_headTransform.localRotation, eventRot, ExpDamp(5.5f));
-                        return;
-                    }
+                    Quaternion eventLocalRot = ComputeHeadLookLocalRotation(toEvent, 0f, 0f);
+                    _headTransform.localRotation = Quaternion.Slerp(_headTransform.localRotation, eventLocalRot, ExpDamp(5.5f));
+                    return;
                 }
             }
 
             EnsurePlayerRef();
-            if (_playerTransform == null) return;
+            if (_playerTransform == null)
+            {
+                IsLookingAtPlayer = false;
+                return;
+            }
 
             bool isDialogueActive = UIManager.Instance != null && UIManager.Instance.CurrentState == UIState.NPCDialogueModal
                 && UIManager.Instance.CurrentInteractingNpc == _controller;
-            Vector3 toPlayer = _playerTransform.position - _headTransform.position;
-            if (!isDialogueActive && (Mathf.Abs(toPlayer.y) > 3.5f || toPlayer.sqrMagnitude > 144f))
+            Vector3 playerEyePos = GetPlayerEyePosition();
+            Vector3 toPlayer = playerEyePos - _headTransform.position;
+            if (!isDialogueActive && (Mathf.Abs(toPlayer.y) > 2.8f || toPlayer.sqrMagnitude > lookAtDistance * lookAtDistance * 2.25f))
             {
+                IsLookingAtPlayer = false;
+                EaseBackToIdleHeadAndTorso();
                 return;
             }
             float distToPlayer = toPlayer.magnitude;
+            float horizDist = new Vector2(toPlayer.x, toPlayer.z).magnitude;
+
+            // Smoothly turn body toward player when they walk close to a stationary NPC
+            if (!isDialogueActive && _smoothedSpeed < 0.15f && horizDist <= proximityBodyTurnDistance && horizDist > 0.35f)
+            {
+                Vector3 flatToPlayer = new Vector3(toPlayer.x, 0f, toPlayer.z);
+                if (flatToPlayer.sqrMagnitude > 0.001f)
+                {
+                    Quaternion targetBodyRot = Quaternion.LookRotation(flatToPlayer.normalized, Vector3.up);
+                    transform.rotation = Quaternion.Slerp(transform.rotation, targetBodyRot, ExpDamp(3.2f));
+                }
+            }
 
             if (distToPlayer <= lookAtDistance)
             {
                 Vector3 localDir = transform.InverseTransformDirection(toPlayer);
-                float angle = Vector3.Angle(Vector3.forward, localDir);
-                if (angle <= maxLookAtAngle)
+                Vector3 flatLocal = new Vector3(localDir.x, 0f, localDir.z);
+                float angle = flatLocal.sqrMagnitude > 0.0001f ? Vector3.Angle(Vector3.forward, flatLocal.normalized) : 0f;
+                if (angle <= maxLookAtAngle || isDialogueActive)
                 {
-                    Quaternion targetRot = Quaternion.LookRotation(localDir, Vector3.up);
+                    IsLookingAtPlayer = true;
+                    float nod = 0f;
+                    float tilt = 0f;
                     if (isDialogueActive && distToPlayer < 4.5f)
                     {
                         bool isActiveSpeaker = IsThisNpcSpeakingOrArticulating();
                         float amp = isActiveSpeaker ? Mathf.Max(NPCTextToSpeechService.CurrentSpeechAmplitude, 0.30f) : 0f;
                         float nodAmp = isActiveSpeaker ? (1.4f + amp * 3.6f) : 0.9f;
-                        float nod = Mathf.Sin(Time.time * 3.2f + _personaSeed) * nodAmp;
-                        float tilt = Mathf.Sin(Time.time * 1.4f + _personaSeed) * (isActiveSpeaker ? (1.4f + amp * 2.2f) : 0.9f);
+                        nod = Mathf.Sin(Time.time * 3.2f + _personaSeed) * nodAmp;
+                        tilt = Mathf.Sin(Time.time * 1.4f + _personaSeed) * (isActiveSpeaker ? (1.4f + amp * 2.2f) : 0.9f);
 
-                        // Subtle emotional head posture (sad slight chin drop, proud/angry slight chin lift, suspicious tilt)
                         NPCEmotion em = CurrentEmotion;
                         if (em == NPCEmotion.Sad) nod += 5.0f;
                         else if (em == NPCEmotion.Angry) nod -= 3.0f;
                         else if (em == NPCEmotion.Suspicious) tilt += 4.5f;
                         else if (em == NPCEmotion.Surprised) nod -= 3.5f;
-
-                        targetRot *= Quaternion.Euler(nod, 0f, tilt);
                     }
-                    _headTransform.localRotation = Quaternion.Slerp(_headTransform.localRotation, targetRot, ExpDamp(4.5f));
+
+                    // Gentle upper-torso anticipation turn (up to +-14 deg) toward the player
+                    if (_torsoTransform != null)
+                    {
+                        float yawDeg = Mathf.Atan2(localDir.x, Mathf.Max(0.01f, localDir.z)) * Mathf.Rad2Deg;
+                        float torsoYaw = Mathf.Clamp(yawDeg * 0.25f, -14f, 14f);
+                        Quaternion torsoTarget = _baseTorsoRot * Quaternion.Euler(0f, torsoYaw, 0f);
+                        _torsoTransform.localRotation = Quaternion.Slerp(_torsoTransform.localRotation, torsoTarget, ExpDamp(3.5f));
+                    }
+
+                    Quaternion targetRot = ComputeHeadLookLocalRotation(toPlayer, nod, tilt);
+                    _headTransform.localRotation = Quaternion.Slerp(_headTransform.localRotation, targetRot, ExpDamp(5.2f));
                     return;
                 }
             }
 
+            IsLookingAtPlayer = false;
+            EaseBackToIdleHeadAndTorso();
+        }
+
+        private Quaternion ComputeHeadLookLocalRotation(Vector3 worldToTarget, float extraPitchDeg, float extraRollDeg)
+        {
+            Vector3 localDir = transform.InverseTransformDirection(worldToTarget.normalized);
+            float yaw = Mathf.Clamp(Mathf.Atan2(localDir.x, Mathf.Max(0.05f, localDir.z)) * Mathf.Rad2Deg, -72f, 72f);
+            float pitch = Mathf.Clamp(-Mathf.Asin(Mathf.Clamp(localDir.y, -1f, 1f)) * Mathf.Rad2Deg, -22f, 24f);
+            pitch = Mathf.Clamp(pitch + extraPitchDeg, -30f, 30f);
+
+            Quaternion deltaWorld = Quaternion.AngleAxis(yaw, transform.up)
+                                  * Quaternion.AngleAxis(pitch, transform.right)
+                                  * Quaternion.AngleAxis(extraRollDeg, transform.forward);
+
+            if (_headTransform.parent != null)
+            {
+                Quaternion deltaParent = Quaternion.Inverse(_headTransform.parent.rotation)
+                                       * deltaWorld
+                                       * _headTransform.parent.rotation;
+                return deltaParent * _baseHeadRot;
+            }
+            return deltaWorld * _baseHeadRot;
+        }
+
+        private void EaseBackToIdleHeadAndTorso()
+        {
             float idleYaw = Mathf.Sin(Time.time * 0.55f + _personaSeed) * 4.5f;
             float idlePitch = Mathf.Sin(Time.time * 0.37f + _personaSeed * 2f) * 1.8f;
             Quaternion idleRot = _baseHeadRot * Quaternion.Euler(idlePitch, idleYaw, 0f);
             _headTransform.localRotation = Quaternion.Slerp(_headTransform.localRotation, idleRot, ExpDamp(2.8f));
+            if (_torsoTransform != null)
+            {
+                _torsoTransform.localRotation = Quaternion.Slerp(_torsoTransform.localRotation, _baseTorsoRot, ExpDamp(2.8f));
+            }
         }
 
         private void UpdateFacialAnimation()
@@ -787,8 +854,8 @@ namespace TomorrowsCrime.NPC
                 EnsurePlayerRef();
                 if (_playerTransform != null && _headTransform != null)
                 {
-                    Vector3 toPlayer = _playerTransform.position - _headTransform.position;
-                    if (toPlayer.magnitude < 5.5f)
+                    Vector3 toPlayer = GetPlayerEyePosition() - _headTransform.position;
+                    if (toPlayer.magnitude < 7.5f)
                     {
                         Vector3 headLocal = _headTransform.InverseTransformDirection(toPlayer.normalized);
                         float rawYaw = Mathf.Atan2(headLocal.x, Mathf.Max(0.01f, headLocal.z)) * Mathf.Rad2Deg;
@@ -993,6 +1060,14 @@ namespace TomorrowsCrime.NPC
             return IsThisNpcSpeaking() || (_textSpeechFallbackTimer > 0f && _visemeQueue.Count > 0);
         }
 
+        private Vector3 GetPlayerEyePosition()
+        {
+            if (_playerTransform == null) return transform.position + transform.forward * 2f + Vector3.up * 1.6f;
+            if (_playerRefIsCamera || (_playerRootTransform != null && _playerTransform != _playerRootTransform))
+                return _playerTransform.position;
+            return _playerTransform.position + Vector3.up * 1.65f;
+        }
+
         private void EnsurePlayerRef()
         {
             if (_playerTransform != null) return;
@@ -1001,11 +1076,23 @@ namespace TomorrowsCrime.NPC
                 _playerLookupTimer -= Time.unscaledDeltaTime;
                 return;
             }
-            _playerLookupTimer = 1.0f;
-            var playerGo = GameObject.FindGameObjectWithTag("Player");
+            _playerLookupTimer = 0.5f;
+            GameObject playerGo = null;
+            try
+            {
+                playerGo = GameObject.FindGameObjectWithTag("Player");
+            }
+            catch { }
+            if (playerGo == null)
+            {
+                var pc = FindAnyObjectByType<TomorrowsCrime.Player.PlayerController>();
+                if (pc != null) playerGo = pc.gameObject;
+            }
             if (playerGo != null)
             {
+                _playerRootTransform = playerGo.transform;
                 var cam = playerGo.GetComponentInChildren<Camera>();
+                _playerRefIsCamera = cam != null;
                 _playerTransform = cam != null ? cam.transform : playerGo.transform;
             }
         }

@@ -82,9 +82,9 @@ namespace TomorrowsCrime.UI.Menu
 
             bool wideLayout = vw >= 900f;
             float menuWidth = Mathf.Clamp(vw * 0.35f, 390f, 448f);
-            float menuHeight = Mathf.Min(566f, vh - 96f);
+            float menuHeight = Mathf.Min(612f, vh - 72f);
             float menuX = wideLayout ? 46f : (vw - menuWidth) * 0.5f;
-            float menuY = 58f + (vh - 76f - menuHeight) * 0.5f;
+            float menuY = 54f + (vh - 68f - menuHeight) * 0.5f;
 
             DrawCommandColumn(new Rect(menuX, menuY, menuWidth, menuHeight), uiMgr, session, seedCode, solvedCount, hasActiveProgress, isFa);
 
@@ -242,7 +242,7 @@ namespace TomorrowsCrime.UI.Menu
             UITheme.DrawArtDecoDivider(new Rect(x + padX + 8f, curY, w - (padX + 8f) * 2f, 6f), UITheme.PolishedBrass);
             curY += 12f;
 
-            // Narrative Hook
+            // Narrative Hook (disable Unity wordWrap on pre-wrapped RTL Persian text to prevent double-wrapping!)
             _narrStyle ??= new GUIStyle(UITheme.BodyStyle)
             {
                 alignment = TextAnchor.MiddleCenter,
@@ -251,19 +251,25 @@ namespace TomorrowsCrime.UI.Menu
             };
             UITheme.EnsureFont(_narrStyle);
             _narrStyle.alignment = TextAnchor.MiddleCenter;
-            _narrStyle.fontSize = isFa ? 12 : 12;
+            _narrStyle.fontSize = 12;
+            _narrStyle.wordWrap = !isFa;
+            float hookW = w - (padX - 6f) * 2f;
+            int hookWrapChars = Mathf.Clamp(Mathf.FloorToInt(hookW / 9.2f), 26, 40);
             string hookText = UITheme.T(
                 "A murder has shattered Meridian House. Inspect the crime scene, interrogate nine suspects, and unmask the killer within twenty minutes.",
                 "قتلی مرموز آرامش هتل مریدین را بر هم زده است. صحنه جرم را بررسی کنید، از نه مظنون بازجویی کنید و ظرف بیست دقیقه قاتل را رسوا سازید.",
-                wrapChars: 44);
-            GUI.Label(new Rect(x + padX - 4f, curY, w - (padX - 4f) * 2f, 54f), hookText, _narrStyle);
-            curY += 60f;
+                wrapChars: hookWrapChars);
+            float hookH = Mathf.Max(54f, _narrStyle.CalcHeight(new GUIContent(hookText), hookW) + 10f);
+            GUI.Label(new Rect(x + padX - 6f, curY, hookW, hookH), hookText, _narrStyle);
+            curY += hookH + 8f;
 
-            // Interactive AAA Command Stack
+            // Interactive AAA Command Stack (auto-fit height so footer never overlaps)
             float btnW = w - padX * 2f;
             float btnX = x + padX;
-            float btnH = 40f;
-            float gap = 8f;
+            float footerTop = menuRect.yMax - 34f;
+            float availBtnArea = Mathf.Max(200f, footerTop - curY);
+            float gap = availBtnArea < 276f ? 6f : 8f;
+            float btnH = Mathf.Clamp((availBtnArea - gap * 5f - 2f) / 6f, 32f, 40f);
 
             string startLabel = hasActiveProgress
                 ? UITheme.T("CONTINUE INVESTIGATION", "ادامه پرونده جاری")
@@ -456,12 +462,17 @@ namespace TomorrowsCrime.UI.Menu
             Rect quoteRect = isFa
                 ? new Rect(x, y + 2f, w - pSize - 12f, pSize)
                 : new Rect(pRect.xMax + 12f, y + 2f, w - pSize - 12f, pSize);
+            _cardBodyStyle.wordWrap = !isFa;
+            int quoteWrap = Mathf.Clamp(Mathf.FloorToInt((w - pSize - 14f) / 9.0f), 22, 34);
             string arthurWelcome = UITheme.T(
                 "<color=#F5D973><b>Partner Arthur Finch:</b></color>\n\"Meridian House is sealed, Chief. Four Cluedo pillars stand between us and the killer.\"",
                 "<color=#F5D973><b>دستیار آرتور فینچ:</b></color>\n«درهای هتل مریدین بسته شده رئیس. چهار رکن کلیدو میان ما و قاتل قرار دارد.»",
-                wrapChars: 34);
+                wrapChars: quoteWrap);
+            float quoteH = Mathf.Max(pSize, _cardBodyStyle.CalcHeight(new GUIContent(arthurWelcome), w - pSize - 12f) + 6f);
+            quoteRect.height = quoteH;
             GUI.Label(quoteRect, arthurWelcome, _cardBodyStyle);
-            y += pSize + 14f;
+            _cardBodyStyle.wordWrap = true;
+            y += quoteH + 12f;
 
             // 4 Cluedo Pillars Grid (2x2 visual status badges)
             GUI.Label(new Rect(x, y, w, 20f),

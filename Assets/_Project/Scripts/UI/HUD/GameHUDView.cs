@@ -394,7 +394,7 @@ namespace TomorrowsCrime.UI.HUD
             float textWidth = Mathf.Max(160f, toastWidth - 24f);
             float gap = 8f;
             bool isFa = LocalizationManager.IsPersian;
-            int wrapChars = Mathf.Max(36, Mathf.FloorToInt(textWidth / 7.8f));
+            int wrapChars = Mathf.Max(28, Mathf.FloorToInt(textWidth / 9.0f));
 
             _toastTitleStyle ??= new GUIStyle(UITheme.BodyStyle)
             {
@@ -404,7 +404,7 @@ namespace TomorrowsCrime.UI.HUD
                 richText = true
             };
             UITheme.EnsureFont(_toastTitleStyle);
-            _toastTitleStyle.wordWrap = true;
+            _toastTitleStyle.wordWrap = !isFa;
             _toastTitleStyle.richText = true;
             _toastTitleStyle.alignment = isFa ? TextAnchor.UpperRight : TextAnchor.UpperLeft;
 
@@ -415,7 +415,7 @@ namespace TomorrowsCrime.UI.HUD
                 richText = true
             };
             UITheme.EnsureFont(_toastMsgStyle);
-            _toastMsgStyle.wordWrap = true;
+            _toastMsgStyle.wordWrap = !isFa;
             _toastMsgStyle.richText = true;
             _toastMsgStyle.alignment = isFa ? TextAnchor.UpperRight : TextAnchor.UpperLeft;
 

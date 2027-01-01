@@ -430,6 +430,7 @@ namespace TomorrowsCrime.UI.Modals
                 normal = { textColor = UITheme.TextIvory }
             };
             UITheme.EnsureFont(_subTextStyle);
+            _subTextStyle.wordWrap = !isFa;
             _subTextStyle.alignment = isFa ? TextAnchor.UpperRight : TextAnchor.UpperLeft;
             _subTextStyle.fontSize = Screen.height < 420f ? 11 : 13;
             string speakingTag = NPCTextToSpeechService.IsSpeaking
@@ -437,7 +438,7 @@ namespace TomorrowsCrime.UI.Modals
                 : "";
             string localizedQuote = isFa ? LocalizationManager.TranslateText(quote) : quote;
             string cleanQuote = UITheme.FormatReadableText(localizedQuote);
-            int wrapCols = Mathf.Clamp(Mathf.FloorToInt((textTotalW - 36f) / 7.2f), 34, 96);
+            int wrapCols = Mathf.Clamp(Mathf.FloorToInt((textTotalW - 36f) / 9.0f), 28, 78);
             string speakerLine = isFa
                 ? UITheme.Shape($"<color=#F5D973><b>{LocalizationManager.TranslateProperName(_activeNpc.CharacterDisplayName)}:</b></color>{speakingTag}")
                 : $"<color=#F5D973><b>{_activeNpc.CharacterDisplayName}:</b></color>{speakingTag}";
@@ -654,9 +655,12 @@ namespace TomorrowsCrime.UI.Modals
 
             if (discoveredClues.Count == 0)
             {
+                bool prevWrap = UITheme.BodyMutedStyle.wordWrap;
+                if (LocalizationManager.IsPersian) UITheme.BodyMutedStyle.wordWrap = false;
                 GUILayout.Label(UITheme.T(
                     "You have not cataloged any physical evidence yet. Search the hotel for clues.",
-                    "هنوز هیچ مدرک فیزیکی ثبت نکرده‌اید. اتاق‌های هتل را برای یافتن سرنخ جست‌وجو کنید.", wrapChars: 38), UITheme.BodyMutedStyle);
+                    "هنوز هیچ مدرک فیزیکی ثبت نکرده‌اید. اتاق‌های هتل را برای یافتن سرنخ جست‌وجو کنید.", wrapChars: 34), UITheme.BodyMutedStyle);
+                UITheme.BodyMutedStyle.wordWrap = prevWrap;
                 return;
             }
 

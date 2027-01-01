@@ -2805,44 +2805,13 @@ namespace TomorrowsCrime.Tests.EditMode
         }
 
         [Test]
-        public void RealHumanVoices_AllCastHaveGenderMatchedRealAudioClipsAndIntentClassification()
+        public void DubbedVoices_AllFourteenCharactersHaveValidBilingualFullDialogueClipsAndCredits()
         {
-            Assert.IsTrue(TomorrowsCrime.Audio.NPCTextToSpeechService.UseRealHumanVoiceSfx,
-                "Real human dubber voice SFX must be enabled by default (not AI TTS).");
+            string audioDir = System.IO.Path.Combine(Application.dataPath, "_Project", "Resources", "Audio");
+            string creditsPath = System.IO.Path.Combine(audioDir, "VOICE_ACTORS_CREDITS.txt");
+            Assert.IsTrue(System.IO.File.Exists(creditsPath), $"Missing voice actor credits file: {creditsPath}");
+            Assert.IsTrue(System.IO.File.Exists(creditsPath + ".meta"), $"Missing Unity .meta for {creditsPath}");
 
-            string realVoicesDir = System.IO.Path.Combine(Application.dataPath, "_Project", "Resources", "Audio", "RealVoices");
-            Assert.IsTrue(System.IO.Directory.Exists(realVoicesDir), $"Missing RealVoices directory: {realVoicesDir}");
-
-            string[] banks = { "male_distinguished", "male_expressive", "female_bright", "female_mature" };
-            foreach (string bank in banks)
-            {
-                string bankDir = System.IO.Path.Combine(realVoicesDir, bank);
-                Assert.IsTrue(System.IO.Directory.Exists(bankDir), $"Missing actor bank folder: {bankDir}");
-                var rawFiles = System.IO.Directory.GetFiles(bankDir);
-                var audioFiles = new List<string>();
-                for (int i = 0; i < rawFiles.Length; i++)
-                {
-                    if (!rawFiles[i].EndsWith(".meta", System.StringComparison.OrdinalIgnoreCase))
-                        audioFiles.Add(rawFiles[i]);
-                }
-                Assert.GreaterOrEqual(audioFiles.Count, 8, $"Bank '{bank}' should contain >= 8 real human clips, found {audioFiles.Count}.");
-
-                foreach (string file in audioFiles)
-                {
-                    Assert.IsTrue(System.IO.File.Exists(file + ".meta"), $"Missing Unity .meta for {file}");
-                    byte[] bytes = System.IO.File.ReadAllBytes(file);
-                    Assert.Greater(bytes.Length, 1500, $"Audio file too small: {file}");
-                    string hdr = System.Text.Encoding.ASCII.GetString(bytes, 0, Mathf.Min(4, bytes.Length));
-                    bool validHeader = hdr == "OggS" || hdr == "RIFF" || hdr.StartsWith("ID3") ||
-                                       (bytes[0] == 0xFF && (bytes[1] & 0xE0) == 0xE0);
-                    Assert.IsTrue(validHeader, $"Invalid audio header '{hdr}' for {file}");
-                }
-            }
-
-            var femaleIds = new HashSet<string>
-            {
-                "npc_receptionist_celeste", "npc_maid_clara", "npc_madame_valerie", "npc_journalist_monroe"
-            };
             string[] allCast =
             {
                 "npc_receptionist_celeste", "npc_maid_clara", "npc_madame_valerie", "npc_journalist_monroe",
@@ -2851,35 +2820,74 @@ namespace TomorrowsCrime.Tests.EditMode
                 "npc_police_hayes", "npc_assistant_arthur"
             };
 
-            foreach (string id in allCast)
+            string[] folders = { "Voices", "Voices_FA" };
+            foreach (string folder in folders)
             {
-                var cast = TomorrowsCrime.Audio.NPCTextToSpeechService.GetRealHumanVoiceCast(id, NPCRole.Concierge);
-                bool expectedFemale = femaleIds.Contains(id);
-                bool actualFemale = cast.ActorBank.StartsWith("female_", System.StringComparison.Ordinal);
-                Assert.AreEqual(expectedFemale, actualFemale, $"Gender mismatch for '{id}' -> '{cast.ActorBank}'.");
-                Assert.GreaterOrEqual(cast.PitchMultiplier, 0.90f, $"Pitch too low for '{id}'.");
-                Assert.LessOrEqual(cast.PitchMultiplier, 1.10f, $"Pitch too high for '{id}'.");
+                string dir = System.IO.Path.Combine(audioDir, folder);
+                Assert.IsTrue(System.IO.Directory.Exists(dir), $"Missing dubbed voice folder: {dir}");
+                string[] mp3s = System.IO.Directory.GetFiles(dir, "*.mp3");
+                Assert.GreaterOrEqual(mp3s.Length, 165, $"Expected >= 165 dubbed full-dialogue clips in {folder}, found {mp3s.Length}.");
 
-                string p1 = TomorrowsCrime.Audio.NPCTextToSpeechService.SelectRealHumanVoiceResourcePath(id, NPCRole.Concierge, "Good evening, Detective.");
-                string p2 = TomorrowsCrime.Audio.NPCTextToSpeechService.SelectRealHumanVoiceResourcePath(id, NPCRole.Concierge, "Good evening, Detective.");
-                Assert.IsFalse(string.IsNullOrEmpty(p1), $"No real voice clip selected for '{id}'.");
-                Assert.AreNotEqual(p1, p2, $"Expected anti-repetition rotation for '{id}' greetings.");
+                var countsByNpc = new Dictionary<string, int>(System.StringComparer.Ordinal);
+                foreach (string mp3 in mp3s)
+                {
+                    Assert.IsTrue(System.IO.File.Exists(mp3 + ".meta"), $"Missing Unity .meta for {mp3}");
+                    byte[] bytes = System.IO.File.ReadAllBytes(mp3);
+                    Assert.Greater(bytes.Length, 4000, $"Dubbed MP3 clip too small ({bytes.Length} bytes): {mp3}");
+                    string hdr = System.Text.Encoding.ASCII.GetString(bytes, 0, Mathf.Min(3, bytes.Length));
+                    bool validMp3 = hdr == "ID3" || (bytes[0] == 0xFF && (bytes[1] & 0xE0) == 0xE0);
+                    Assert.IsTrue(validMp3, $"Invalid MP3 header in {mp3}");
+
+                    string baseName = System.IO.Path.GetFileNameWithoutExtension(mp3);
+                    int lastUnderscore = baseName.LastIndexOf('_');
+                    if (lastUnderscore > 0)
+                    {
+                        string npcId = baseName.Substring(0, lastUnderscore);
+                        countsByNpc[npcId] = countsByNpc.TryGetValue(npcId, out int c) ? c + 1 : 1;
+                    }
+                }
+
+                foreach (string id in allCast)
+                {
+                    Assert.IsTrue(countsByNpc.TryGetValue(id, out int count) && count >= 10,
+                        $"NPC '{id}' expected >= 10 full-dialogue clips in {folder}, found {(countsByNpc.TryGetValue(id, out int v) ? v : 0)}.");
+                }
+            }
+        }
+
+        [Test]
+        public void NPCLookAt_AndPersianMenuWrapping_WorkCleanlyWithoutOverflow()
+        {
+            // 1. Verify Persian Main Menu narrative hook wraps cleanly without oversized lines
+            string hookFa = "قتلی مرموز آرامش هتل مریدین را بر هم زده است. صحنه جرم را بررسی کنید، از نه مظنون بازجویی کنید و ظرف بیست دقیقه قاتل را رسوا سازید.";
+            string shaped = TomorrowsCrime.Localization.PersianTextShaper.Shape(hookFa, wrapChars: 38);
+            Assert.IsFalse(string.IsNullOrEmpty(shaped), "Shaped Persian hook must not be empty.");
+            string[] lines = shaped.Split('\n');
+            Assert.GreaterOrEqual(lines.Length, 3, "Long Persian hook must wrap onto multiple lines.");
+            foreach (string line in lines)
+            {
+                Assert.LessOrEqual(line.Length, 44, $"Persian wrapped line is too long ({line.Length} chars): {line}");
+                Assert.IsFalse(line.Trim().Length == 0, "Wrapped Persian hook should not emit blank lines.");
             }
 
-            Assert.AreEqual(TomorrowsCrime.Audio.NPCTextToSpeechService.VoiceSfxIntent.Greeting,
-                TomorrowsCrime.Audio.NPCTextToSpeechService.ClassifyVoiceIntent("Bonsoir, Detective."));
-            Assert.AreEqual(TomorrowsCrime.Audio.NPCTextToSpeechService.VoiceSfxIntent.Greeting,
-                TomorrowsCrime.Audio.NPCTextToSpeechService.ClassifyVoiceIntent("سلام کارآگاه، شب بخیر"));
-            Assert.AreEqual(TomorrowsCrime.Audio.NPCTextToSpeechService.VoiceSfxIntent.Question,
-                TomorrowsCrime.Audio.NPCTextToSpeechService.ClassifyVoiceIntent("What did you find in Suite 102?"));
-            Assert.AreEqual(TomorrowsCrime.Audio.NPCTextToSpeechService.VoiceSfxIntent.Surprised,
-                TomorrowsCrime.Audio.NPCTextToSpeechService.ClassifyVoiceIntent("Impossible! What?!"));
-            Assert.AreEqual(TomorrowsCrime.Audio.NPCTextToSpeechService.VoiceSfxIntent.NervousSigh,
-                TomorrowsCrime.Audio.NPCTextToSpeechService.ClassifyVoiceIntent("O-oh... please excuse the mess."));
-            Assert.AreEqual(TomorrowsCrime.Audio.NPCTextToSpeechService.VoiceSfxIntent.Thinking,
-                TomorrowsCrime.Audio.NPCTextToSpeechService.ClassifyVoiceIntent("Hmm, check the forensic ledger."));
-            Assert.AreEqual(TomorrowsCrime.Audio.NPCTextToSpeechService.VoiceSfxIntent.WarmAgreement,
-                TomorrowsCrime.Audio.NPCTextToSpeechService.ClassifyVoiceIntent("Certainly, thank you."));
+            // 2. Verify NPCProceduralAnimator initializes cleanly with extended proximity look-at range
+            var npcGo = new GameObject("TestNPC_LookAt");
+            var headGo = new GameObject("Head");
+            headGo.transform.SetParent(npcGo.transform, false);
+            headGo.transform.localPosition = new Vector3(0f, 1.6f, 0f);
+            var torsoGo = new GameObject("Torso");
+            torsoGo.transform.SetParent(npcGo.transform, false);
+            torsoGo.transform.localPosition = new Vector3(0f, 1.1f, 0f);
+            try
+            {
+                var anim = npcGo.AddComponent<TomorrowsCrime.NPC.NPCProceduralAnimator>();
+                Assert.GreaterOrEqual(anim.LookAtDistance, 7.5f, "NPC look-at distance should comfortably detect approaching player.");
+                Assert.IsFalse(anim.IsLookingAtPlayer, "NPC should not falsely report looking at player when no player exists.");
+            }
+            finally
+            {
+                Object.DestroyImmediate(npcGo);
+            }
         }
 
         [Test]
